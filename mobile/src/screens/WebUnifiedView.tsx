@@ -58,52 +58,57 @@ const INJECTED_SCANNER_BRIDGE = `
       setTimeout(notifyNav, 50);
     });
 
-    // Intercept clicks on any scanner buttons or links
+    // Safely check scanner clicks without invalid CSS selectors or unhandled errors
     document.addEventListener('click', function(e) {
-      var el = e.target && e.target.closest('a[href*="/scanner"], [data-scan], button[class*="scan" i], button[aria-label*="scan" i], [title*="scan" i]');
-      if (el) {
-        window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'OPEN_CAMERA_SCANNER' }));
-      }
-    }, true);
+      try {
+        if (!e || !e.target) return;
+        var node = e.target;
+        while (node && node !== document.body) {
+          if (node.tagName === 'A' && (node.getAttribute('href') || '').indexOf('/scanner') !== -1) {
+            window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'OPEN_CAMERA_SCANNER' }));
+            break;
+          }
+          if (node.getAttribute && (node.getAttribute('data-scan') || (node.getAttribute('aria-label') || '').toLowerCase().indexOf('scan') !== -1)) {
+            window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'OPEN_CAMERA_SCANNER' }));
+            break;
+          }
+          node = node.parentNode;
+        }
+      } catch(err) {}
+    }, false);
 
     // Global helper for web app to request native camera
     window.openExpoGoScanner = function() {
-      window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'OPEN_CAMERA_SCANNER' }));
+      try {
+        window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'OPEN_CAMERA_SCANNER' }));
+      } catch(e) {}
     };
 
     // Forward web geolocation requests to Expo Go native location bridge
-    if (navigator && navigator.geolocation) {
-      var origGeo = navigator.geolocation.getCurrentPosition ? navigator.geolocation.getCurrentPosition.bind(navigator.geolocation) : null;
-      navigator.geolocation.getCurrentPosition = function(success, error, options) {
-        if (window.ReactNativeWebView) {
-          window._pendingGeoSuccess = success;
-          window._pendingGeoError = error;
-          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'REQUEST_DEVICE_LOCATION' }));
-          setTimeout(function() {
-            if (window._pendingGeoError) {
-              var errFn = window._pendingGeoError;
-              window._pendingGeoError = null;
-              window._pendingGeoSuccess = null;
-              if (origGeo) {
-                try { origGeo(success, error, options); } catch(e) { errFn({ code: 3, message: 'Native GPS lookup timeout' }); }
-              } else {
-                errFn({ code: 3, message: 'Native GPS lookup timeout' });
-              }
-            }
-          }, 7000);
-          return;
-        }
-        if (origGeo) origGeo(success, error, options);
-      };
-    }
-
-    // Inject ultra-smooth native mobile touch & rendering tweaks
     try {
-      if (!document.getElementById('expo-smoothness-tweaks')) {
-        var smoothStyle = document.createElement('style');
-        smoothStyle.id = 'expo-smoothness-tweaks';
-        smoothStyle.textContent = '* { -webkit-tap-highlight-color: transparent !important; touch-action: manipulation; } html, body { overscroll-behavior-y: contain !important; -webkit-overflow-scrolling: touch !important; -webkit-font-smoothing: antialiased !important; } button, a, [role="button"] { user-select: none !important; -webkit-user-select: none !important; }';
-        document.head.appendChild(smoothStyle);
+      if (navigator && navigator.geolocation) {
+        var origGeo = navigator.geolocation.getCurrentPosition ? navigator.geolocation.getCurrentPosition.bind(navigator.geolocation) : null;
+        navigator.geolocation.getCurrentPosition = function(success, error, options) {
+          if (window.ReactNativeWebView) {
+            window._pendingGeoSuccess = success;
+            window._pendingGeoError = error;
+            window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'REQUEST_DEVICE_LOCATION' }));
+            setTimeout(function() {
+              if (window._pendingGeoError) {
+                var errFn = window._pendingGeoError;
+                window._pendingGeoError = null;
+                window._pendingGeoSuccess = null;
+                if (origGeo) {
+                  try { origGeo(success, error, options); } catch(e) { errFn({ code: 3, message: 'Native GPS lookup timeout' }); }
+                } else {
+                  errFn({ code: 3, message: 'Native GPS lookup timeout' });
+                }
+              }
+            }, 7000);
+            return;
+          }
+          if (origGeo) origGeo(success, error, options);
+        };
       }
     } catch(e) {}
   })();
@@ -409,14 +414,12 @@ export const WebUnifiedView: React.FC = () => {
           javaScriptEnabled={true}
           domStorageEnabled={true}
           startInLoadingState={true}
-          scalesPageToFit={true}
+          scalesPageToFit={false}
           allowsBackForwardNavigationGestures={true}
           pullToRefreshEnabled={true}
           sharedCookiesEnabled={true}
           cacheEnabled={true}
           cacheMode="LOAD_DEFAULT"
-          androidLayerType="hardware"
-          androidHardwareAccelerationDisabled={false}
           overScrollMode="never"
           showsVerticalScrollIndicator={false}
           showsHorizontalScrollIndicator={false}

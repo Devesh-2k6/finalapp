@@ -54,7 +54,7 @@ if /i "%MODE%"=="lan" (
     echo.
     echo [Starting Expo Go in TUNNEL Mode - Worldwide Access]...
     echo.
-    npx expo start --go --tunnel ngrok -c
+    npx expo start --go --tunnel -c
 )
 
 pause
