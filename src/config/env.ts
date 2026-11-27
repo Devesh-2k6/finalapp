@@ -18,9 +18,21 @@ export function getPublicApiBaseUrl(): string {
       const override = localStorage.getItem("EXPIRYGO_API_OVERRIDE");
       if (override && override.trim()) {
         const clean = stripTrailingSlash(override.trim());
+        const isHttpsPage = window.location.protocol === "https:";
+        const isMixedContent = isHttpsPage && clean.startsWith("http://");
+        const isVercelLive = hostname.includes("vercel.app");
+        const isPrivateIp =
+          clean.includes("192.168.") ||
+          clean.includes("10.") ||
+          clean.includes("172.") ||
+          clean.includes("localhost") ||
+          clean.includes("127.0.0.1");
+
         if (
           clean.includes("trycloudflare.com") ||
           clean.includes("loca.lt") ||
+          (isVercelLive && (isPrivateIp || isMixedContent)) ||
+          isMixedContent ||
           (hostname !== "localhost" && hostname !== "127.0.0.1" && clean.includes("localhost"))
         ) {
           localStorage.removeItem("EXPIRYGO_API_OVERRIDE");
