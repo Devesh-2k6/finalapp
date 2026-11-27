@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { ensureStoreLoaded, getAllUsersAsync } from "@/lib/server-otp";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function GET(req: Request) {
   try {
     await ensureStoreLoaded();
@@ -33,10 +36,17 @@ export async function GET(req: Request) {
       total_items_saved: 0,
     }));
 
-    return NextResponse.json({
-      total: formatted.length,
-      users: formatted,
-    });
+    return NextResponse.json(
+      {
+        total: formatted.length,
+        users: formatted,
+      },
+      {
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+        },
+      }
+    );
   } catch (err: any) {
     return NextResponse.json({ detail: err.message || "Failed to fetch users" }, { status: 500 });
   }

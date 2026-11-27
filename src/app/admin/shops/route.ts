@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { ensureStoreLoaded, getAllShopsAsync, getUserByIdAsync } from "@/lib/server-otp";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function GET(req: Request) {
   try {
     await ensureStoreLoaded();
@@ -29,7 +32,11 @@ export async function GET(req: Request) {
       })
     );
 
-    return NextResponse.json(enriched);
+    return NextResponse.json(enriched, {
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+      },
+    });
   } catch (err: any) {
     return NextResponse.json({ detail: err.message || "Failed to fetch shops" }, { status: 500 });
   }

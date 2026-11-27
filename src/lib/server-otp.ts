@@ -187,28 +187,17 @@ export async function ensureStoreLoaded(): Promise<StoreData> {
     if (res.ok) {
       const cloudData = await res.json();
       if (cloudData && typeof cloudData === "object") {
-        // Merge cloud data into globalStore
-        globalStore.otps = { ...cloudData.otps, ...globalStore.otps };
-        globalStore.users = { ...cloudData.users, ...globalStore.users };
-        globalStore.shops = { ...cloudData.shops, ...globalStore.shops };
-        if (Array.isArray(cloudData.products)) {
-          globalStore.products = cloudData.products;
-        }
-        if (Array.isArray(cloudData.reservations)) {
-          globalStore.reservations = cloudData.reservations;
-        }
-        if (Array.isArray(cloudData.orders)) {
-          globalStore.orders = cloudData.orders;
-        }
-        if (Array.isArray(cloudData.pantry)) {
-          globalStore.pantry = cloudData.pantry;
-        }
-        if (Array.isArray(cloudData.favorites)) {
-          globalStore.favorites = cloudData.favorites;
-        }
-        if (Array.isArray(cloudData.followers)) {
-          globalStore.followers = cloudData.followers;
-        }
+        // Cloud data is the authoritative source of truth: replace store collections
+        globalStore.otps = cloudData.otps || {};
+        globalStore.users = cloudData.users || {};
+        globalStore.shops = cloudData.shops || {};
+        globalStore.products = Array.isArray(cloudData.products) ? cloudData.products : [];
+        globalStore.reservations = Array.isArray(cloudData.reservations) ? cloudData.reservations : [];
+        globalStore.orders = Array.isArray(cloudData.orders) ? cloudData.orders : [];
+        globalStore.pantry = Array.isArray(cloudData.pantry) ? cloudData.pantry : [];
+        globalStore.scanner_events = Array.isArray(cloudData.scanner_events) ? cloudData.scanner_events : [];
+        globalStore.favorites = Array.isArray(cloudData.favorites) ? cloudData.favorites : [];
+        globalStore.followers = Array.isArray(cloudData.followers) ? cloudData.followers : [];
         ensureBaseline(globalStore);
         lastCloudSync = now;
 

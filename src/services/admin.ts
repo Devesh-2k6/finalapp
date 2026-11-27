@@ -47,12 +47,12 @@ export type AdminStats = {
 };
 
 export async function getPendingShops(): Promise<AdminShop[]> {
-  return apiRequest<AdminShop[]>("/admin/shops/pending");
+  return apiRequest<AdminShop[]>("/admin/shops/pending", { cache: "no-store" });
 }
 
 export async function getAllShops(status?: string): Promise<AdminShop[]> {
   const query = status ? `?status=${encodeURIComponent(status)}` : "";
-  return apiRequest<AdminShop[]>(`/admin/shops${query}`);
+  return apiRequest<AdminShop[]>(`/admin/shops${query}`, { cache: "no-store" });
 }
 
 export async function approveShop(
@@ -98,7 +98,7 @@ export async function reactivateShop(shopId: string): Promise<AdminShop> {
 }
 
 export async function getAdminStats(): Promise<AdminStats> {
-  return apiRequest<AdminStats>("/admin/stats");
+  return apiRequest<AdminStats>("/admin/stats", { cache: "no-store" });
 }
 
 export async function updateShopLocationByAdmin(
