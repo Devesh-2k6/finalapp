@@ -33,7 +33,7 @@ interface MobileConnectModalProps {
 
 export function MobileConnectModal({ isOpen, onClose }: MobileConnectModalProps) {
   const [activeTab, setActiveTab] = useState<"expogo" | "apk" | "sync">("expogo");
-  const [hostIp, setHostIp] = useState<string>("10.167.7.184");
+  const [hostIp, setHostIp] = useState<string>("192.168.1.4");
   const [expoPort, setExpoPort] = useState<string>("8081");
   const [copied, setCopied] = useState<string | null>(null);
   
