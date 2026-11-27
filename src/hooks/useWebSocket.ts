@@ -7,14 +7,18 @@ function getWebSocketUrl(): string {
     const httpUrl = getPublicApiBaseUrl();
     if (!httpUrl || httpUrl.trim() === "") {
       if (typeof window !== "undefined" && window.location && window.location.host) {
+        // Vercel serverless does not support persistent WebSockets
+        if (window.location.hostname.endsWith(".vercel.app")) {
+          return "";
+        }
         const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
         return `${proto}//${window.location.host}`;
       }
-      return "ws://localhost:8000";
+      return "";
     }
     return httpUrl.replace(/^https:\/\//i, "wss://").replace(/^http:\/\//i, "ws://");
   } catch {
-    return "ws://localhost:8000";
+    return "";
   }
 }
 
@@ -34,27 +38,18 @@ export function useWebSocket(onMessage?: (msg: WSMessage) => void) {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    const wsBase = getWebSocketUrl();
+    if (!wsBase || (!wsBase.startsWith("ws://") && !wsBase.startsWith("wss://"))) {
+      return;
+    }
+
     let ws: WebSocket | null = null;
     let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
-    let pollInterval: ReturnType<typeof setInterval> | null = null;
     let isUnmounted = false;
-
-    // Heartbeat fallback ensures real-time sync even when WebSocket is closed or on serverless
-    pollInterval = setInterval(() => {
-      if (!isUnmounted && onMessageRef.current) {
-        try {
-          onMessageRef.current({ type: "heartbeat_sync" });
-        } catch {}
-      }
-    }, 3500);
 
     const connect = () => {
       if (isUnmounted) return;
       try {
-        const wsBase = getWebSocketUrl();
-        if (!wsBase || (!wsBase.startsWith("ws://") && !wsBase.startsWith("wss://"))) {
-          return;
-        }
         const fullUrl = `${wsBase}/ws/notifications`;
         ws = new WebSocket(fullUrl);
 
@@ -80,7 +75,6 @@ export function useWebSocket(onMessage?: (msg: WSMessage) => void) {
         ws.onclose = () => {
           if (isUnmounted) return;
           setIsConnected(false);
-          // Exponential backoff reconnect
           const delay = Math.min(20000, 3000 * Math.pow(1.5, reconnectAttempt.current));
           reconnectAttempt.current += 1;
           reconnectTimeout = setTimeout(connect, delay);
@@ -108,7 +102,6 @@ export function useWebSocket(onMessage?: (msg: WSMessage) => void) {
     return () => {
       isUnmounted = true;
       if (reconnectTimeout) clearTimeout(reconnectTimeout);
-      if (pollInterval) clearInterval(pollInterval);
       if (ws) {
         ws.onclose = null;
         ws.onerror = null;

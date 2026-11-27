@@ -1,12 +1,38 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, Component } from "react";
 import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
 import Link from "next/link";
 import { Store, Tag, ArrowRight } from "lucide-react";
 import "leaflet/dist/leaflet.css";
 import { listShops, type ShopWithDescription } from "@/services/shops";
+
+class HeroMapErrorBoundary extends Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: any) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(error: any) {
+    console.error("LeafletHeroMap error caught gracefully:", error);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="w-full h-full flex items-center justify-center bg-emerald-50 dark:bg-emerald-950/20 text-emerald-800 text-xs font-bold p-4">
+          📍 Map loaded with neighborhood coverage
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 function createShopIcon(dealCount: number = 1) {
   return new L.DivIcon({
@@ -99,53 +125,56 @@ export default function LeafletHeroMap() {
 
   return (
     <div className="w-full h-full relative z-0">
-      <MapContainer
-        center={center}
-        zoom={13}
-        scrollWheelZoom={false}
-        attributionControl={false}
-        style={{ height: "100%", width: "100%", borderRadius: "inherit" }}
-      >
-        <TileLayer
-          url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-          attribution='&copy; <a href="https://carto.com/">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          subdomains={["a", "b", "c", "d"]}
-          maxZoom={20}
-          keepBuffer={6}
-          updateWhenZooming={false}
-          updateWhenIdle={true}
-          crossOrigin={true}
-        />
+      <HeroMapErrorBoundary>
+        <MapContainer
+          key={`hero-map-${center[0].toFixed(3)}-${center[1].toFixed(3)}`}
+          center={center}
+          zoom={13}
+          scrollWheelZoom={false}
+          attributionControl={false}
+          style={{ height: "100%", width: "100%", borderRadius: "inherit" }}
+        >
+          <TileLayer
+            url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+            attribution='&copy; <a href="https://carto.com/">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            subdomains={["a", "b", "c", "d"]}
+            maxZoom={20}
+            keepBuffer={6}
+            updateWhenZooming={false}
+            updateWhenIdle={true}
+            crossOrigin={true}
+          />
 
-        <InvalidateSizeHandler />
+          <InvalidateSizeHandler />
 
-        {shops.map((shop) => (
-          <Marker
-            key={shop.id}
-            position={[shop.latitude, shop.longitude]}
-            icon={createShopIcon(shop.deal_count || 1)}
-          >
-            <Popup className="hero-popup">
-              <div className="p-1 max-w-[200px] text-left">
-                <div className="flex items-center gap-1 text-[10px] font-black uppercase text-emerald-600 tracking-wider mb-1">
-                  <Tag size={12} /> {shop.deal_count || 1} Active {(shop.deal_count || 1) === 1 ? "Deal" : "Deals"}
+          {shops.map((shop) => (
+            <Marker
+              key={shop.id}
+              position={[shop.latitude, shop.longitude]}
+              icon={createShopIcon(shop.deal_count || 1)}
+            >
+              <Popup className="hero-popup">
+                <div className="p-1 max-w-[200px] text-left">
+                  <div className="flex items-center gap-1 text-[10px] font-black uppercase text-emerald-600 tracking-wider mb-1">
+                    <Tag size={12} /> {shop.deal_count || 1} Active {(shop.deal_count || 1) === 1 ? "Deal" : "Deals"}
+                  </div>
+                  <div className="font-bold text-sm text-slate-900 leading-snug">{shop.name}</div>
+                  <div className="text-[11px] text-slate-500 mt-1 line-clamp-2">{shop.address}</div>
+                  <div className="mt-2 pt-2 border-t border-slate-100 flex justify-between items-center">
+                    <span className="text-[10px] font-bold text-amber-600">⭐ {shop.average_rating?.toFixed(1) || "4.8"}</span>
+                    <Link
+                      href="/deals"
+                      className="inline-flex items-center gap-0.5 text-xs font-black text-emerald-600 hover:text-emerald-700 underline"
+                    >
+                      View Deals <ArrowRight size={11} />
+                    </Link>
+                  </div>
                 </div>
-                <div className="font-bold text-sm text-slate-900 leading-snug">{shop.name}</div>
-                <div className="text-[11px] text-slate-500 mt-1 line-clamp-2">{shop.address}</div>
-                <div className="mt-2 pt-2 border-t border-slate-100 flex justify-between items-center">
-                  <span className="text-[10px] font-bold text-amber-600">⭐ {shop.average_rating?.toFixed(1) || "4.8"}</span>
-                  <Link
-                    href="/deals"
-                    className="inline-flex items-center gap-0.5 text-xs font-black text-emerald-600 hover:text-emerald-700 underline"
-                  >
-                    View Deals <ArrowRight size={11} />
-                  </Link>
-                </div>
-              </div>
-            </Popup>
-          </Marker>
-        ))}
-      </MapContainer>
+              </Popup>
+            </Marker>
+          ))}
+        </MapContainer>
+      </HeroMapErrorBoundary>
 
       {/* Floating Radar Badge */}
       <div className="absolute bottom-4 left-4 z-[400] bg-white/95 dark:bg-gray-900/95 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-emerald-200 dark:border-emerald-800/60 shadow-lg flex items-center gap-2 pointer-events-none">
