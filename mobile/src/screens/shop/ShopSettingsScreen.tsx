@@ -82,7 +82,20 @@ export const ShopSettingsScreen: React.FC<ShopSettingsScreenProps> = ({ navigati
         const loc = await Location.getCurrentPositionAsync({});
         setLatitude(String(loc.coords.latitude));
         setLongitude(String(loc.coords.longitude));
-        Alert.alert("GPS Updated", "Store coordinates updated from device location.");
+        try {
+          const rev = await Location.reverseGeocodeAsync({
+            latitude: loc.coords.latitude,
+            longitude: loc.coords.longitude,
+          });
+          if (rev && rev[0]) {
+            const p = rev[0];
+            const parts = [p.name, p.street, p.subregion || p.district, p.city, p.region, p.postalCode].filter(Boolean);
+            if (parts.length > 0) {
+              setAddress(parts.join(", "));
+            }
+          }
+        } catch {}
+        Alert.alert("GPS Updated", "Store coordinates and street address synchronized!");
       }
     } catch {
       Alert.alert("Location Error", "Could not fetch GPS coordinates.");

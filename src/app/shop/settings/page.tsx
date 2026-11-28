@@ -52,16 +52,41 @@ export default function ShopSettingsPage() {
     setIsLocating(true);
     if ("geolocation" in navigator) {
       navigator.geolocation.getCurrentPosition(
-        (position) => {
-          setLatitude(position.coords.latitude);
-          setLongitude(position.coords.longitude);
-          setIsLocating(false);
-          toast.success("Location updated from GPS!");
+        async (position) => {
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          setLatitude(lat);
+          setLongitude(lng);
+
+          try {
+            const res = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
+              {
+                headers: { "Accept-Language": "en" },
+              }
+            );
+            if (res.ok) {
+              const data = await res.json();
+              if (data && data.display_name) {
+                setAddress(data.display_name);
+                toast.success("GPS coordinates and address synchronized!");
+              } else {
+                toast.success("GPS coordinates updated!");
+              }
+            } else {
+              toast.success("GPS coordinates updated!");
+            }
+          } catch {
+            toast.success("GPS coordinates updated!");
+          } finally {
+            setIsLocating(false);
+          }
         },
         () => {
           setIsLocating(false);
           toast.error("Could not get your location. Please grant location permissions.");
-        }
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
       );
     } else {
       setIsLocating(false);
