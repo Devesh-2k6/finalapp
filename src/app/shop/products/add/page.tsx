@@ -31,6 +31,7 @@ import { createProduct, uploadImage, optimizeProductDetails, scanProductDates, l
 import { getMyShop, type ShopWithDescription } from "@/services/shops";
 import type { ApiProductCreate, ProductCategory } from "@/types/product";
 import { useToast } from "@/components/ui/Toast";
+import { validateProductDates } from "@/lib/products/date-validator";
 
 const CATEGORIES: ProductCategory[] = ["BAKERY", "DAIRY", "PRODUCE", "MEAT", "PANTRY", "PREPARED_FOOD", "OTHER"];
 
@@ -314,6 +315,18 @@ export default function AddProductPage() {
   const [autoDiscountEnabled, setAutoDiscountEnabled] = useState(false);
   const [autoDiscountMinPrice, setAutoDiscountMinPrice] = useState("");
 
+  const todayDateStr = useMemo(() => {
+    const d = new Date();
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }, []);
+
+  const dateCheck = useMemo(() => {
+    return validateProductDates(manufacturingDate, expiryDate);
+  }, [manufacturingDate, expiryDate]);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
@@ -591,6 +604,7 @@ export default function AddProductPage() {
   const preview = useMemo(() => {
     const mrp = parseFloat(originalPrice);
     if (isNaN(mrp) || mrp <= 0 || !expiryDate) return null;
+    if (!dateCheck.isValid) return null;
     
     try {
       const expDate = new Date(expiryDate);
@@ -598,7 +612,7 @@ export default function AddProductPage() {
       const today = new Date();
       const diffMs = expDate.getTime() - today.getTime();
       const hoursLeft = Math.max(0, diffMs / (1000 * 60 * 60));
-      const daysLeft = Math.max(0, Math.round(diffMs / (1000 * 60 * 60 * 24)));
+      const daysLeft = dateCheck.daysLeft;
       
       const floorInput = parseFloat(autoDiscountMinPrice);
       // Floor price: if user provided a valid floor <= mrp, use it; otherwise default to 70% of MRP
@@ -626,6 +640,7 @@ export default function AddProductPage() {
         price: parseFloat(currentDealPrice.toFixed(2)),
         percent: discountPercent,
         daysLeft,
+        label: dateCheck.label,
         hoursLeft: Math.round(hoursLeft),
         qtyNum,
         headroom,
@@ -633,7 +648,7 @@ export default function AddProductPage() {
     } catch {
       return null;
     }
-  }, [originalPrice, expiryDate, autoDiscountMinPrice, quantity]);
+  }, [originalPrice, expiryDate, autoDiscountMinPrice, quantity, dateCheck]);
 
   const handleImageUpload = (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -667,16 +682,8 @@ export default function AddProductPage() {
     }
 
     // Validate dates
-    const mfgDate = new Date(manufacturingDate);
-    const expDate = new Date(expiryDate);
-    
-    if (mfgDate >= expDate) {
-      setError("Manufacturing date must be before expiry date.");
-      return;
-    }
-
-    if (expDate <= new Date()) {
-      setError("Expiry date must be in the future.");
+    if (!dateCheck.isValid) {
+      setError(dateCheck.errorMessage || "Please select valid manufacturing and expiry dates.");
       return;
     }
 
@@ -960,9 +967,15 @@ export default function AddProductPage() {
                   type="date"
                   required
                   value={manufacturingDate}
+                  max={todayDateStr}
                   onChange={(e) => setManufacturingDate(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className={`w-full px-4 py-3 rounded-xl border ${
+                    dateCheck.isMfgFuture || dateCheck.isBeforeMfg
+                      ? "border-red-400 dark:border-red-600 focus:ring-red-500"
+                      : "border-gray-200 dark:border-gray-700 focus:ring-emerald-500"
+                  } bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2`}
                 />
+                <p className="text-[11px] text-gray-400 mt-1">Must be today or earlier.</p>
               </div>
 
               {/* Expiry Date */}
@@ -974,11 +987,32 @@ export default function AddProductPage() {
                   type="date"
                   required
                   value={expiryDate}
+                  min={manufacturingDate ? manufacturingDate : todayDateStr}
                   onChange={(e) => setExpiryDate(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className={`w-full px-4 py-3 rounded-xl border ${
+                    !dateCheck.isValid && expiryDate
+                      ? "border-red-500 dark:border-red-600 focus:ring-red-500"
+                      : "border-gray-200 dark:border-gray-700 focus:ring-emerald-500"
+                  } bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2`}
                 />
+                <p className="text-[11px] text-gray-400 mt-1">Must be after manufacturing date & not in the past.</p>
               </div>
             </div>
+
+            {/* Date Validation Alert Banner */}
+            {!dateCheck.isValid && expiryDate && (
+              <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 flex items-start gap-3 text-red-700 dark:text-red-300">
+                <AlertTriangle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs font-black uppercase tracking-wider text-red-600 dark:text-red-400">
+                    {dateCheck.isExpired ? "Product Already Expired" : "Logical Date Conflict"}
+                  </p>
+                  <p className="text-sm font-semibold mt-0.5">
+                    {dateCheck.errorMessage}
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* Live Dynamic Pricing Preview Card */}
             <AnimatePresence>
@@ -1206,7 +1240,7 @@ export default function AddProductPage() {
               </Link>
               <button
                 type="submit"
-                disabled={isSubmitting || (shop !== null && shop.approval_status !== "APPROVED")}
+                disabled={isSubmitting || (shop !== null && shop.approval_status !== "APPROVED") || (!dateCheck.isValid && Boolean(expiryDate))}
                 className="flex-1 px-6 py-3.5 rounded-xl bg-emerald-500 text-white font-bold hover:bg-emerald-600 disabled:bg-gray-400 disabled:cursor-not-allowed transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 cursor-pointer"
               >
                 {isSubmitting ? (
@@ -1218,6 +1252,11 @@ export default function AddProductPage() {
                   <>
                     <AlertTriangle size={18} />
                     Pending Admin Approval
+                  </>
+                ) : !dateCheck.isValid && expiryDate ? (
+                  <>
+                    <AlertTriangle size={18} />
+                    Fix Date Conflict to Upload
                   </>
                 ) : (
                   <>

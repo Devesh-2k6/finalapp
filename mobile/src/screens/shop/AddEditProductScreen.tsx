@@ -185,6 +185,21 @@ export const AddEditProductScreen: React.FC<AddEditProductScreenProps> = ({
       return;
     }
 
+    const todayMid = new Date();
+    todayMid.setHours(0, 0, 0, 0);
+    const expObj = new Date(expiryDate);
+    if (expObj.getTime() < todayMid.getTime()) {
+      setError("Expiry date is in the past! Expired items cannot be listed.");
+      return;
+    }
+    if (mfgDate) {
+      const mfgObj = new Date(mfgDate);
+      if (expObj.getTime() <= mfgObj.getTime()) {
+        setError("Expiry date must be strictly after manufacturing date.");
+        return;
+      }
+    }
+
     setError(null);
     setLoading(true);
 
