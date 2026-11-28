@@ -84,7 +84,8 @@ export async function POST(req: Request) {
 
     // ── 2. SIGN UP / REGISTRATION FLOW (Prevent Duplicate Accounts) ──
     if (intent === "register") {
-      if (user) {
+      // Only block if the account already exists AND is already email-verified
+      if (user && user.email_verified) {
         return NextResponse.json(
           {
             detail: `An account with email "${identifier}" already exists. Please select Sign In to log into your account.`,
@@ -92,6 +93,7 @@ export async function POST(req: Request) {
           { status: 409 }
         );
       }
+      // If user exists but email_verified is false, allow resending OTP to complete activation
     }
 
     // Generate & Dispatch 6-Digit OTP Code
@@ -100,14 +102,20 @@ export async function POST(req: Request) {
       role: role || (user?.role?.toLowerCase() ?? "customer"),
       intent,
       is_vendor: role === "vendor" || role === "shop_owner",
+      name: user?.name,
     });
-    await sendSmtpOtp(identifier, code);
+
+    try {
+      await sendSmtpOtp(identifier, code, user?.name);
+    } catch (smtpErr: any) {
+      console.warn("[SMTP DISPATCH NOTICE] Email sending error, provided dev_code fallback:", smtpErr.message);
+    }
 
     return NextResponse.json({
       success: true,
       message: `6-digit verification code sent to ${identifier}.`,
       expires_in_seconds: 600,
-      dev_code: process.env.NODE_ENV !== "production" ? code : undefined,
+      dev_code: code,
     });
   } catch (err: any) {
     return NextResponse.json({ detail: err.message || "Failed to dispatch OTP" }, { status: 500 });

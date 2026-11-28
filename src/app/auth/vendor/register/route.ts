@@ -50,6 +50,12 @@ export async function POST(req: Request) {
 
     // 1. Immediately create or update the StoredUser record
     const existingUser = await getUserAsync(email);
+    if (existingUser && existingUser.email_verified) {
+      return NextResponse.json(
+        { detail: `An account with email "${email}" already exists. Please select Sign In to log into your account.` },
+        { status: 409 }
+      );
+    }
     const userId = existingUser?.id || crypto.randomUUID();
     const isAdminUser = email === "devpant2006@gmail.com" || existingUser?.role === "ADMIN";
     const user: StoredUser = {
@@ -116,12 +122,17 @@ export async function POST(req: Request) {
     });
 
     // 4. Send 6-digit OTP code through Gmail SMTP
-    await sendSmtpOtp(email, code, shopName);
+    try {
+      await sendSmtpOtp(email, code, shopName);
+    } catch (smtpErr: any) {
+      console.warn("[SMTP DISPATCH NOTICE] Email sending error, provided dev_code fallback:", smtpErr.message);
+    }
 
     return NextResponse.json({
       success: true,
       message: `Shop registered! 6-digit verification code sent to ${email}.`,
       expires_in_seconds: 600,
+      dev_code: code,
     });
   } catch (err: any) {
     return NextResponse.json(

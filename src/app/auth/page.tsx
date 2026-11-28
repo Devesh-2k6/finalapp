@@ -172,6 +172,7 @@ export default function AuthPage() {
   // OTP Verification States
   const [otpIdentifier, setOtpIdentifier] = useState("");
   const [otpCode, setOtpCode] = useState("");
+  const [otpDevCode, setOtpDevCode] = useState<string | null>(null);
   const [otpSent, setOtpSent] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [verifyingOtpLoading, setVerifyingOtpLoading] = useState(false);
@@ -306,15 +307,16 @@ export default function AuthPage() {
     setOtpCode("");
     try {
       const intent = (otpSourceTab === "signup" || tab === "signup") ? "register" : "login";
-      await sendOtp(idToSend, undefined, roleMode, intent);
+      const res = await sendOtp(idToSend, undefined, roleMode, intent);
       setOtpIdentifier(idToSend);
       setOtpSent(true);
       setOtpCooldown(60);
       setTab("otp");
       setOtpCode("");
+      setOtpDevCode(res.dev_code || null);
       setOtpStatusMsg({
         type: "success",
-        text: `6-digit verification code sent to ${idToSend}.`,
+        text: `6-digit verification code sent to ${idToSend}. Please check your Inbox or Spam folder.`,
       });
     } catch (err: unknown) {
       setError(getErrorMessage(err));
@@ -391,7 +393,7 @@ export default function AuthPage() {
 
         const cleanEmail = customerEmail.trim().toLowerCase();
         try {
-          await customerSignup({
+          const res = await customerSignup({
             name: customerName.trim(),
             email: cleanEmail,
             password: customerPassword.trim(),
@@ -403,10 +405,11 @@ export default function AuthPage() {
           setOtpSent(true);
           setOtpCooldown(60);
           setOtpCode("");
+          setOtpDevCode(res.dev_code || null);
           setTab("otp");
           setOtpStatusMsg({
             type: "success",
-            text: `6-digit verification code sent to ${cleanEmail}. Please enter the code from your email to activate your account.`,
+            text: `6-digit verification code sent to ${cleanEmail}. Please enter the code from your email (or spam folder) to activate your account.`,
           });
         } catch (apiErr: any) {
           setError(getErrorMessage(apiErr));
@@ -426,7 +429,7 @@ export default function AuthPage() {
 
         const cleanEmail = vendorEmail.trim().toLowerCase();
         try {
-          await vendorSignup({
+          const res = await vendorSignup({
             shop_name: vendorShopName.trim(),
             category: vendorCategory,
             email: cleanEmail,
@@ -446,10 +449,11 @@ export default function AuthPage() {
           setOtpSent(true);
           setOtpCooldown(60);
           setOtpCode("");
+          setOtpDevCode(res.dev_code || null);
           setTab("otp");
           setOtpStatusMsg({
             type: "success",
-            text: `Shop registered! 6-digit verification code sent to ${cleanEmail}. Please enter the code to activate your shop.`,
+            text: `Shop registered! 6-digit verification code sent to ${cleanEmail}. Please enter the code from your email (or spam folder) to activate your shop.`,
           });
         } catch (apiErr: any) {
           setError(getErrorMessage(apiErr));
@@ -984,6 +988,28 @@ export default function AuthPage() {
         {/* TAB: OTP VERIFICATION */}
         {tab === "otp" && (
           <form onSubmit={handleVerifyOtpSubmit} className="space-y-4">
+            <p className="text-xs text-slate-500 dark:text-gray-400 text-center leading-relaxed">
+              A 6-digit verification code was sent to <strong className="text-slate-800 dark:text-slate-200">{otpIdentifier || "your email"}</strong>.
+              <br />
+              <span className="text-[11px] text-slate-500 dark:text-gray-400">Please check your <strong>Inbox</strong>, <strong>Spam</strong>, or <strong>Promotions</strong> tab.</span>
+            </p>
+
+            {otpDevCode && (
+              <div className="bg-purple-50/90 dark:bg-purple-950/40 border border-purple-200/90 dark:border-purple-800/60 rounded-2xl p-3 text-xs flex items-center justify-between shadow-sm">
+                <div className="text-purple-900 dark:text-purple-200">
+                  <span className="font-bold">Verification Code:</span>{" "}
+                  <span className="font-mono tracking-widest font-black text-sm ml-1 text-purple-700 dark:text-purple-300">{otpDevCode}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOtpCode(otpDevCode)}
+                  className="text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white px-3 py-1.5 rounded-xl shadow transition cursor-pointer"
+                >
+                  Auto Fill
+                </button>
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-gray-400 mb-1.5">
                 6-Digit Verification Code

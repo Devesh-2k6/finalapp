@@ -732,9 +732,13 @@ export async function sendSmtpOtp(email: string, code: string, name?: string): P
     await transporter.sendMail({
       from: `"ExpiryGo" <${user}>`,
       to: email,
-      subject: `🔐 Your ExpiryGo Verification Code: ${code}`,
-      text: `Your verification code is: ${code}. Valid for 15 minutes.`,
+      subject: `ExpiryGo Verification Code: ${code}`,
+      text: `Hello ${name || "Valued User"},\n\nYour ExpiryGo 6-digit verification code is: ${code}\n\nThis code is valid for 15 minutes and is single-use only. Never share this code with anyone.\n\n- ExpiryGo Surplus Marketplace Team`,
       html,
+      headers: {
+        "X-Priority": "1",
+        "Importance": "high",
+      },
     });
 
     console.log(`[SMTP DISPATCH] Successfully sent email to ${email}`);
