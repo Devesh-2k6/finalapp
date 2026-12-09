@@ -37,7 +37,11 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!user.password_hash) {
+    const expectedPassword =
+      user.password_hash ||
+      (user.role === "ADMIN" ? process.env.ADMIN_PASSWORD : undefined);
+
+    if (!expectedPassword) {
       return NextResponse.json(
         {
           detail:
@@ -47,7 +51,7 @@ export async function POST(req: Request) {
       );
     }
 
-    if (user.password_hash !== password) {
+    if (expectedPassword !== password) {
       return NextResponse.json(
         { detail: "Invalid password. Please check your credentials." },
         { status: 401 }

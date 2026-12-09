@@ -229,12 +229,13 @@ export async function saveStoreAsync(data: StoreData): Promise<void> {
     console.warn("[STORE] Local write error:", err);
   }
 
-  // 2. Commit to persistent Vercel Blob
+    // 2. Commit to persistent Vercel Blob
   try {
     await put(BLOB_STORE_FILENAME, JSON.stringify(data, null, 2), {
       access: "public",
       addRandomSuffix: false,
       allowOverwrite: true,
+      cacheControlMaxAge: 0,
       token: BLOB_TOKEN,
     });
     lastCloudSync = Date.now();
