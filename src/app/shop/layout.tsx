@@ -74,7 +74,8 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
         router.replace("/auth?role=shop_owner&tab=login");
         return;
       }
-      if (!user.is_shop_owner && !pathname.startsWith("/shop/setup")) {
+      const isVendor = Boolean(user.is_shop_owner || user.role === "VENDOR" || user.role === "SHOP_OWNER");
+      if (!isVendor && user.role !== "ADMIN" && !pathname.startsWith("/shop/setup")) {
         router.replace("/shop/setup");
       }
     }
@@ -85,7 +86,7 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
     router.push("/auth?role=shop_owner&tab=login");
   };
 
-  if (isLoading) {
+  if (isLoading || !user) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900">
         <Loader2 className="animate-spin text-purple-600" size={32} />

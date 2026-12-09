@@ -12,6 +12,7 @@ export type RegisterInput = {
 export type LoginInput = {
   email: string;
   password: string;
+  role?: string;
 };
 
 export async function register(data: RegisterInput): Promise<AuthResponse> {

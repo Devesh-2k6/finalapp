@@ -74,6 +74,7 @@ export type GoogleAuthInput = {
 export type LoginInput = {
   email: string;
   password: string;
+  role?: string;
 };
 
 export async function googleAuth(data: GoogleAuthInput): Promise<AuthResponse> {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   ensureStoreLoaded,
   getUserAsync,
+  getShopByOwnerIdAsync,
   generateOtp,
   saveOtpAsync,
   sendSmtpOtp,
@@ -54,9 +55,12 @@ export async function POST(req: Request) {
     }
 
     const requestedRole = (body.role || "").trim().toLowerCase();
+    const ownedShop = await getShopByOwnerIdAsync(user.id);
     const isVendorAccount =
       user.role === "VENDOR" ||
-      Boolean(user.is_shop_owner);
+      String(user.role).toUpperCase() === "SHOP_OWNER" ||
+      Boolean(user.is_shop_owner) ||
+      Boolean(ownedShop);
 
     if (requestedRole === "vendor" || requestedRole === "shop_owner") {
       if (!isVendorAccount) {
@@ -115,7 +119,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const token = createToken(user.id, user.role);
+    const resolvedRole = user.role === "ADMIN" ? "ADMIN" : isVendorAccount ? "VENDOR" : user.role;
+    const token = createToken(user.id, resolvedRole);
 
     return NextResponse.json({
       access_token: token,
@@ -124,8 +129,8 @@ export async function POST(req: Request) {
         id: user.id,
         email: user.email,
         name: user.name,
-        role: user.role,
-        is_shop_owner: user.is_shop_owner,
+        role: resolvedRole,
+        is_shop_owner: isVendorAccount,
         email_verified: user.email_verified,
         phone_number: user.phone_number,
         total_money_saved: 0,

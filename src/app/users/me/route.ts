@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ensureStoreLoaded, verifyToken, getUserByIdAsync, updateUserProfileAsync } from "@/lib/server-otp";
+import { ensureStoreLoaded, verifyToken, getUserByIdAsync, getShopByOwnerIdAsync, updateUserProfileAsync } from "@/lib/server-otp";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -41,13 +41,17 @@ export async function GET(req: Request) {
       user.role === "ADMIN" ||
       user.email?.toLowerCase().startsWith("admin") ||
       user.email?.toLowerCase() === "devpant2006@gmail.com";
+    const ownedShop = await getShopByOwnerIdAsync(user.id);
+    const isVendorUser = Boolean(
+      user.is_shop_owner || user.role === "VENDOR" || String(user.role).toUpperCase() === "SHOP_OWNER" || ownedShop
+    );
 
     return NextResponse.json({
       id: user.id,
       email: user.email,
       name: user.name,
-      role: isAdminUser ? "ADMIN" : user.role,
-      is_shop_owner: user.is_shop_owner,
+      role: isAdminUser ? "ADMIN" : isVendorUser ? "VENDOR" : user.role,
+      is_shop_owner: isVendorUser,
       email_verified: user.email_verified,
       phone_number: user.phone_number,
       total_money_saved: (user as any).total_money_saved || 0,

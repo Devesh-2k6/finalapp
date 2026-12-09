@@ -25,14 +25,17 @@ export function CompanionScannerListener() {
   const pathname = usePathname();
   const [activeScan, setActiveScan] = useState<ScannedItem | null>(null);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
+  const dismissedIdsRef = useRef<Set<string>>(dismissedIds);
+  dismissedIdsRef.current = dismissedIds;
   const lastTimestamp = useRef<number>(Date.now() - 10000); // only scans from now onwards
   const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Poll /api/scanner for events from Expo Go Scanner
+  // Poll /api/scanner for events from Expo Go Scanner (only when tab is visible)
   useEffect(() => {
     let isMounted = true;
 
     const poll = async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       try {
         const res = await fetch(`/api/scanner?since=${lastTimestamp.current}`, {
           cache: "no-store",
@@ -41,7 +44,7 @@ export function CompanionScannerListener() {
           const data = await res.json();
           if (data.scan && isMounted) {
             const scan = data.scan as ScannedItem;
-            if (!dismissedIds.has(scan.id)) {
+            if (!dismissedIdsRef.current.has(scan.id)) {
               lastTimestamp.current = scan.timestamp;
               setActiveScan(scan);
 
@@ -66,14 +69,14 @@ export function CompanionScannerListener() {
     };
 
     poll();
-    const interval = setInterval(poll, 1800);
+    const interval = setInterval(poll, 4000);
 
     return () => {
       isMounted = false;
       clearInterval(interval);
       if (dismissTimer.current) clearTimeout(dismissTimer.current);
     };
-  }, [dismissedIds]);
+  }, []);
 
   // Listen for postMessage from React Native WebView (when viewed inside the mobile app's WebView)
   useEffect(() => {

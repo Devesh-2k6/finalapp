@@ -265,7 +265,13 @@ export default function Home() {
             {isAuthenticated && user ? (
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <Link
-                  href={user.role === 'ADMIN' ? '/admin' : user.role === 'SHOP_OWNER' ? '/shop' : '/deals'}
+                  href={
+                    user.role === "ADMIN"
+                      ? "/admin"
+                      : user.role === "VENDOR" || user.role === "SHOP_OWNER" || user.is_shop_owner
+                      ? "/shop"
+                      : "/deals"
+                  }
                   onClick={playPopSound}
                   className="flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-purple-50 border border-purple-200 text-purple-700 text-xs sm:text-sm font-bold hover:bg-purple-100 transition whitespace-nowrap shadow-2xs"
                 >

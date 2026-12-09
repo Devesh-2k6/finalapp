@@ -503,7 +503,7 @@ export const LoginScreen: React.FC<AuthScreenProps> = ({ navigation, route }) =>
     setSubmitting(true);
     try {
       const cleanEmail = loginEmail.trim().toLowerCase();
-      const res = await apiLogin({ email: cleanEmail, password: loginPassword });
+      const res = await apiLogin({ email: cleanEmail, password: loginPassword, role: roleMode });
 
       const actualRole = res.user.role === "ADMIN" ? "admin" : (res.user.role === "VENDOR" || res.user.is_shop_owner) ? "vendor" : "customer";
 

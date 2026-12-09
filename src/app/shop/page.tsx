@@ -266,7 +266,11 @@ export default function ShopDashboardOverview() {
   }, [shopId]);
 
   const [nowMs] = useState(() => Date.now());
-  const { products, refetch } = useProducts(shopId ? { shopId, limit: 100, hideExpired: true } : { shopId: "pending_shop_load", limit: 100, hideExpired: true });
+  const productQueryOptions = useMemo(
+    () => ({ shopId: shopId || "pending_shop_load", limit: 100, hideExpired: true }),
+    [shopId]
+  );
+  const { products, refetch } = useProducts(productQueryOptions);
 
   // Real-time synchronization across Web and Mobile
   useWebSocket(() => {
@@ -284,63 +288,71 @@ export default function ShopDashboardOverview() {
       if (!selectedProductId || !exists) {
         setSelectedProductId(products[0].id);
       }
-    } else {
+    } else if (selectedProductId !== "") {
       setSelectedProductId("");
     }
   }, [products, selectedProductId]);
 
-  // Fetch forecast data when selected product changes
+  // Fetch forecast data only when selectedProductId changes
   useEffect(() => {
-    if (selectedProductId) {
-      setLoadingForecast(true);
-      getProductAiInsight(selectedProductId)
-        .then((data) => {
-          setForecast(data);
-        })
-        .catch((err) => {
-          console.warn("Using local forecast computation fallback:", err);
-          const p = products.find((prod) => prod.id === selectedProductId);
-          if (p) {
-            const ai = calculateAiForecast(p.original_price, p.discount_price, p.quantity, p.expiry_date);
-            const exp = new Date(p.expiry_date).getTime();
-            const daysLeft = Math.max(0.1, (exp - Date.now()) / 86400000);
-            setForecast({
-              rescue_probability: Math.round(ai.rescueProbability),
-              rescue_confidence_tier: ai.rescueProbability >= 70 ? "High" : ai.rescueProbability >= 40 ? "Medium" : "Low",
-              predicted_demand_24h: Math.min(p.quantity, Math.round(p.quantity * (ai.rescueProbability / 100))),
-              predicted_orders_trend: [
-                { hour: "0h", demand: 0 },
-                { hour: "4h", demand: Math.max(1, Math.round(p.quantity * 0.2)) },
-                { hour: "8h", demand: Math.max(2, Math.round(p.quantity * 0.45)) },
-                { hour: "12h", demand: Math.max(3, Math.round(p.quantity * 0.7)) },
-                { hour: "18h", demand: Math.max(4, Math.round(p.quantity * 0.88)) },
-                { hour: "24h", demand: Math.min(p.quantity, Math.max(5, Math.round(p.quantity * (ai.rescueProbability / 100)))) },
-              ],
-              optimal_discount_percent: ai.optimalDiscountPercent,
-              optimal_price: ai.optimalPrice,
-              pricing_explanation: `AI optimal pricing algorithm recommends ₹${ai.optimalPrice} (${ai.optimalDiscountPercent}% off) based on ${daysLeft.toFixed(1)} days shelf life to maximize rescue probability.`,
-              spoilage_risk_score: daysLeft < 1 ? "High" : daysLeft < 3 ? "Medium" : "Low",
-              explainability: {
-                days_left_impact: daysLeft < 2 ? -18 : +24,
-                stock_impact: p.quantity > 12 ? -12 : +16,
-                discount_impact: ai.optimalDiscountPercent >= 50 ? +34 : +15,
-                category_demand_impact: 18,
-              },
-              sellout_hours: ai.selloutHours,
-              model_confidence: ai.confidenceScore || 94,
-              demand_score: 8.6,
-            });
-          } else {
-            setForecast(null);
-          }
-        })
-        .finally(() => {
-          setLoadingForecast(false);
-        });
-    } else {
-      setForecast(null);
+    if (!selectedProductId) {
+      setForecast((prev: any) => (prev === null ? prev : null));
+      return;
     }
-  }, [selectedProductId, products]);
+
+    let cancelled = false;
+    setLoadingForecast(true);
+    getProductAiInsight(selectedProductId)
+      .then((data) => {
+        if (!cancelled) setForecast(data);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.warn("Using local forecast computation fallback:", err);
+        const p = products.find((prod) => prod.id === selectedProductId);
+        if (p) {
+          const ai = calculateAiForecast(p.original_price, p.discount_price, p.quantity, p.expiry_date);
+          const exp = new Date(p.expiry_date).getTime();
+          const daysLeft = Math.max(0.1, (exp - Date.now()) / 86400000);
+          setForecast({
+            rescue_probability: Math.round(ai.rescueProbability),
+            rescue_confidence_tier: ai.rescueProbability >= 70 ? "High" : ai.rescueProbability >= 40 ? "Medium" : "Low",
+            predicted_demand_24h: Math.min(p.quantity, Math.round(p.quantity * (ai.rescueProbability / 100))),
+            predicted_orders_trend: [
+              { hour: "0h", demand: 0 },
+              { hour: "4h", demand: Math.max(1, Math.round(p.quantity * 0.2)) },
+              { hour: "8h", demand: Math.max(2, Math.round(p.quantity * 0.45)) },
+              { hour: "12h", demand: Math.max(3, Math.round(p.quantity * 0.7)) },
+              { hour: "18h", demand: Math.max(4, Math.round(p.quantity * 0.88)) },
+              { hour: "24h", demand: Math.min(p.quantity, Math.max(5, Math.round(p.quantity * (ai.rescueProbability / 100)))) },
+            ],
+            optimal_discount_percent: ai.optimalDiscountPercent,
+            optimal_price: ai.optimalPrice,
+            pricing_explanation: `AI optimal pricing algorithm recommends ₹${ai.optimalPrice} (${ai.optimalDiscountPercent}% off) based on ${daysLeft.toFixed(1)} days shelf life to maximize rescue probability.`,
+            spoilage_risk_score: daysLeft < 1 ? "High" : daysLeft < 3 ? "Medium" : "Low",
+            explainability: {
+              days_left_impact: daysLeft < 2 ? -18 : +24,
+              stock_impact: p.quantity > 12 ? -12 : +16,
+              discount_impact: ai.optimalDiscountPercent >= 50 ? +34 : +15,
+              category_demand_impact: 18,
+            },
+            sellout_hours: ai.selloutHours,
+            model_confidence: ai.confidenceScore || 94,
+            demand_score: 8.6,
+          });
+        } else {
+          setForecast(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingForecast(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedProductId]);
 
   const handleApplyAiPrice = async (product: any, optimalPrice: number) => {
     if (applyingPrice) return;

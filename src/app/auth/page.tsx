@@ -1,7 +1,7 @@
 "use client";
 
 import { compressImageFile } from "@/lib/compress-client";
-import { FormEvent, useEffect, useState, ChangeEvent } from "react";
+import { FormEvent, useEffect, useState, useRef, ChangeEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -64,7 +64,8 @@ type RoleMode = "customer" | "vendor" | "admin";
 export default function AuthPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { loginUser, isAuthenticated, isLoading: authLoading, user } = useAuth();
+  const { loginUser, logout, isAuthenticated, isLoading: authLoading, user } = useAuth();
+  const hasRedirectedRef = useRef(false);
 
   const roleParam = searchParams.get("role");
   const initialRole: RoleMode =
@@ -211,18 +212,35 @@ export default function AuthPage() {
     return () => clearInterval(timer);
   }, [forgotCooldown]);
 
-  useEffect(() => {
-    if (authLoading || !isAuthenticated || !user) return;
+  const isVendorUser = Boolean(
+    user && (user.role === "VENDOR" || user.role === "SHOP_OWNER" || user.is_shop_owner)
+  );
+  const isAdminUser = Boolean(
+    user &&
+      (user.role === "ADMIN" ||
+        user.email?.toLowerCase().startsWith("admin") ||
+        user.email?.toLowerCase() === "devpant2006@gmail.com")
+  );
+  const wantsVendorPortal =
+    roleParam === "shop_owner" || roleParam === "vendor" || roleParam === "merchant";
+  const wantsAdminPortal = roleParam === "admin";
+  const isRoleMismatchSession = Boolean(
+    isAuthenticated &&
+      user &&
+      ((wantsVendorPortal && !isVendorUser && !isAdminUser) ||
+        (wantsAdminPortal && !isAdminUser))
+  );
 
+  useEffect(() => {
+    if (authLoading || !isAuthenticated || !user || hasRedirectedRef.current) return;
+    if (isRoleMismatchSession) return;
+
+    hasRedirectedRef.current = true;
     void (async () => {
       clearRoleIntent();
-      const isAllowedAdmin =
-        user.role === "ADMIN" ||
-        user.email?.toLowerCase().startsWith("admin") ||
-        user.email?.toLowerCase() === "devpant2006@gmail.com";
-      if (isAllowedAdmin) {
+      if (isAdminUser) {
         router.replace("/admin");
-      } else if (user.role === "VENDOR" || user.is_shop_owner) {
+      } else if (isVendorUser) {
         try {
           await getMyShop();
           router.replace("/shop");
@@ -233,7 +251,7 @@ export default function AuthPage() {
         router.replace("/deals");
       }
     })();
-  }, [authLoading, isAuthenticated, user, router]);
+  }, [authLoading, isAuthenticated, user, isAdminUser, isVendorUser, isRoleMismatchSession, router]);
 
   const handlePhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -343,7 +361,7 @@ export default function AuthPage() {
         intent
       );
       
-      const actualRole = res.user.role === "ADMIN" ? "admin" : (res.user.role === "VENDOR" || res.user.is_shop_owner) ? "vendor" : "customer";
+      const actualRole = res.user.role === "ADMIN" ? "admin" : (res.user.role === "VENDOR" || res.user.role === "SHOP_OWNER" || res.user.is_shop_owner) ? "vendor" : "customer";
       if (roleMode === "customer" && actualRole === "vendor") {
         setError("This email is registered as a Merchant/Vendor account. Please switch to Vendor to sign in.");
         return;
@@ -353,11 +371,12 @@ export default function AuthPage() {
         return;
       }
 
+      hasRedirectedRef.current = true;
       loginUser(res.user, res.access_token);
 
       if (res.user.role === "ADMIN") {
         router.replace("/admin");
-      } else if (res.user.role === "VENDOR" || res.user.is_shop_owner) {
+      } else if (res.user.role === "VENDOR" || res.user.role === "SHOP_OWNER" || res.user.is_shop_owner) {
         router.replace("/shop");
       } else {
         router.replace("/deals");
@@ -467,9 +486,9 @@ export default function AuthPage() {
     setSubmitting(true);
     try {
       const cleanEmail = loginEmail.trim().toLowerCase();
-      const res = await login({ email: cleanEmail, password: loginPassword });
+      const res = await login({ email: cleanEmail, password: loginPassword, role: roleMode });
 
-      const actualRole = res.user.role === "ADMIN" ? "admin" : (res.user.role === "VENDOR" || res.user.is_shop_owner) ? "vendor" : "customer";
+      const actualRole = res.user.role === "ADMIN" ? "admin" : (res.user.role === "VENDOR" || res.user.role === "SHOP_OWNER" || res.user.is_shop_owner) ? "vendor" : "customer";
 
       if (roleMode === "customer" && actualRole === "vendor") {
         setError("This email is registered as a Merchant/Vendor account. Please switch to the Vendor tab above to sign in.");
@@ -487,10 +506,11 @@ export default function AuthPage() {
         return;
       }
 
+      hasRedirectedRef.current = true;
       loginUser(res.user, res.access_token);
       if (res.user.role === "ADMIN") {
         router.replace("/admin");
-      } else if (res.user.role === "VENDOR" || res.user.is_shop_owner) {
+      } else if (res.user.role === "VENDOR" || res.user.role === "SHOP_OWNER" || res.user.is_shop_owner) {
         router.replace("/shop");
       } else {
         router.replace("/deals");
@@ -606,7 +626,7 @@ export default function AuthPage() {
     }
   };
 
-  if (authLoading || isAuthenticated) {
+  if (authLoading || (isAuthenticated && !isRoleMismatchSession)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-950">
         <Loader2 className="animate-spin text-emerald-500" size={36} />
@@ -618,6 +638,20 @@ export default function AuthPage() {
     <div className="min-h-screen bg-gradient-to-br from-purple-50/60 via-[#F8FAFC] to-purple-50/40 dark:from-gray-950 dark:via-gray-900 dark:to-purple-950/40 flex flex-col items-center justify-center px-4 py-12 relative overflow-hidden transition-colors">
       {/* Brand Header */}
       <div className="w-full max-w-md bg-white/95 dark:bg-gray-900/90 backdrop-blur-2xl rounded-3xl border border-purple-100/70 dark:border-gray-800 shadow-2xl p-6 sm:p-8 space-y-6 relative z-10">
+        {isRoleMismatchSession && user && (
+          <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl p-3 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+            <span>
+              Currently signed in as <strong>{user.email}</strong> ({user.role || "CUSTOMER"}). Sign in below to switch accounts.
+            </span>
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold shrink-0 cursor-pointer"
+            >
+              Sign out
+            </button>
+          </div>
+        )}
         <div className="text-center space-y-2">
           <Link href="/" className="inline-flex items-center gap-2 group">
             <div className="bg-purple-600 text-white p-2 rounded-2xl group-hover:scale-105 transition-transform shadow-md shadow-purple-600/20">

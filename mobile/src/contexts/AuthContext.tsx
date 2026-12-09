@@ -57,6 +57,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             await AsyncStorage.setItem(USER_KEY, JSON.stringify(freshUser));
             if (freshUser.role === "ADMIN") {
               setRoleIntentState("admin");
+              await AsyncStorage.setItem(ROLE_INTENT_KEY, "admin");
+            } else if (freshUser.is_shop_owner || freshUser.role === "VENDOR" || freshUser.role === "SHOP_OWNER") {
+              setRoleIntentState("shop");
+              await AsyncStorage.setItem(ROLE_INTENT_KEY, "shop");
+            } else {
+              setRoleIntentState("customer");
+              await AsyncStorage.setItem(ROLE_INTENT_KEY, "customer");
             }
           } catch (err: any) {
             // Clear invalid or expired session

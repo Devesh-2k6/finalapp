@@ -219,8 +219,8 @@ export default function InteractiveLocationPicker({
   };
 
   // Apply manual coordinate inputs
-  const handleApplyManualCoords = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleApplyManualCoords = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     const parsedLat = parseFloat(manualLatStr);
     const parsedLng = parseFloat(manualLngStr);
     if (!isNaN(parsedLat) && !isNaN(parsedLng) && parsedLat >= -90 && parsedLat <= 90 && parsedLng >= -180 && parsedLng <= 180) {
@@ -405,15 +405,21 @@ export default function InteractiveLocationPicker({
         </div>
       </div>
 
-      {/* Manual Coordinate Fine-Tuning Box */}
+      {/* Manual Coordinate Fine-Tuning Box (avoid nested <form> inside parent signup form) */}
       {showManualCoords && (
-        <form onSubmit={handleApplyManualCoords} className="p-3 bg-purple-50/60 dark:bg-gray-850 rounded-2xl border border-purple-200 dark:border-gray-700 flex flex-wrap items-center gap-2 text-xs animate-in fade-in-50">
+        <div className="p-3 bg-purple-50/60 dark:bg-gray-850 rounded-2xl border border-purple-200 dark:border-gray-700 flex flex-wrap items-center gap-2 text-xs animate-in fade-in-50">
           <div className="flex-1 min-w-[120px]">
             <label className="block text-[10px] font-bold uppercase text-slate-600 dark:text-gray-400 mb-0.5">Latitude</label>
             <input
               type="text"
               value={manualLatStr}
               onChange={(e) => setManualLatStr(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleApplyManualCoords();
+                }
+              }}
               placeholder="e.g. 13.082700"
               className="w-full px-2.5 py-1.5 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 rounded-lg text-xs font-mono font-bold"
             />
@@ -424,17 +430,24 @@ export default function InteractiveLocationPicker({
               type="text"
               value={manualLngStr}
               onChange={(e) => setManualLngStr(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleApplyManualCoords();
+                }
+              }}
               placeholder="e.g. 80.270700"
               className="w-full px-2.5 py-1.5 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 rounded-lg text-xs font-mono font-bold"
             />
           </div>
           <button
-            type="submit"
+            type="button"
+            onClick={() => handleApplyManualCoords()}
             className="self-end px-4 py-1.5 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs rounded-lg transition cursor-pointer"
           >
             Apply Pin
           </button>
-        </form>
+        </div>
       )}
 
       {/* Smart Universal Search Bar */}

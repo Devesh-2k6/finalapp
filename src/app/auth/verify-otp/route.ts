@@ -53,9 +53,12 @@ export async function POST(req: Request) {
         );
       }
 
+      const ownedShop = await getShopByOwnerIdAsync(user.id);
       const isVendorAccount =
         user.role === "VENDOR" ||
-        Boolean(user.is_shop_owner);
+        String(user.role).toUpperCase() === "SHOP_OWNER" ||
+        Boolean(user.is_shop_owner) ||
+        Boolean(ownedShop);
       const isAdminAccount = user.role === "ADMIN";
 
       // Role mismatch check:
@@ -98,8 +101,12 @@ export async function POST(req: Request) {
         );
       }
 
-      // Mark verified upon successful login
+      // Mark verified upon successful login and sync shop owner status
       user.email_verified = true;
+      if (isVendorAccount && user.role !== "ADMIN") {
+        user.is_shop_owner = true;
+        user.role = "VENDOR";
+      }
       await saveUserAsync(user);
 
       const token = createToken(user.id, user.role);
