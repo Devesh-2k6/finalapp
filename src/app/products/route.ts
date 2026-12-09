@@ -22,14 +22,25 @@ export async function GET(req: Request) {
 
     const products = await getAllProductsAsync();
     const shops = await getAllShopsAsync();
+    const now = Date.now();
 
     let normalized = products.map((p) => {
-      const s = shops.find((shop) => shop.id === p.shop_id) || shops[0];
+      const s = shops.find((shop) => shop.id === p.shop_id);
       return normalizeProduct(p, s);
     });
 
     if (shopId && shopId !== "pending_shop_load") {
       normalized = normalized.filter((p) => p.shop_id === shopId || p.shop?.id === shopId);
+    } else {
+      // Public feed: show only active, in-stock, non-expired deals from approved active stores
+      normalized = normalized.filter((p) => {
+        if (!p.is_active || p.quantity <= 0) return false;
+        const expMs = new Date(p.expiry_date).getTime();
+        if (!isNaN(expMs) && expMs < now) return false;
+        if (p.shop?.approval_status && p.shop.approval_status !== "APPROVED") return false;
+        if (p.shop?.is_active === false) return false;
+        return true;
+      });
     }
     if (category && category !== "ALL") {
       normalized = normalized.filter((p) => p.category === category);
@@ -51,16 +62,54 @@ export async function POST(req: Request) {
 
     const authHeader = req.headers.get("authorization") || "";
     const token = authHeader.replace(/^Bearer\s+/i, "").trim();
-    let shop: any = null;
-    if (token) {
-      const payload = verifyToken(token);
-      if (payload?.sub) {
-        shop = await getShopByOwnerIdAsync(payload.sub);
-      }
+    const payload = token ? verifyToken(token) : null;
+    if (!payload?.sub) {
+      return NextResponse.json({ detail: "Authentication required to list products." }, { status: 401 });
     }
+
+    const shop = await getShopByOwnerIdAsync(payload.sub);
     if (!shop) {
-      const allShops = await getAllShopsAsync();
-      shop = allShops[0];
+      return NextResponse.json(
+        { detail: "Vendor shop profile not found. Please register a store first." },
+        { status: 403 }
+      );
+    }
+
+    const name = (body.name || "").toString().trim();
+    const origPrice = Number(body.original_price);
+    const discPrice = body.discount_price !== undefined ? Number(body.discount_price) : undefined;
+    const qty = Number(body.quantity ?? 1);
+
+    if (!name) {
+      return NextResponse.json({ detail: "Product name is required." }, { status: 400 });
+    }
+    if (!origPrice || isNaN(origPrice) || origPrice <= 0) {
+      return NextResponse.json({ detail: "Original MRP price must be greater than 0." }, { status: 400 });
+    }
+    if (discPrice !== undefined && (!isNaN(discPrice) && (discPrice <= 0 || discPrice > origPrice))) {
+      return NextResponse.json(
+        { detail: "Discount price must be greater than 0 and not exceed original MRP price." },
+        { status: 400 }
+      );
+    }
+    if (isNaN(qty) || qty < 1) {
+      return NextResponse.json({ detail: "Product quantity must be at least 1." }, { status: 400 });
+    }
+
+    if (body.expiry_date) {
+      const expMs = new Date(body.expiry_date).getTime();
+      if (isNaN(expMs) || expMs < Date.now() - 86400000) {
+        return NextResponse.json({ detail: "Cannot list an already expired product." }, { status: 400 });
+      }
+      if (body.manufacturing_date) {
+        const mfgMs = new Date(body.manufacturing_date).getTime();
+        if (!isNaN(mfgMs) && expMs <= mfgMs) {
+          return NextResponse.json(
+            { detail: "Expiry date must be after the manufacturing date." },
+            { status: 400 }
+          );
+        }
+      }
     }
 
     const newProduct = normalizeProduct(body, shop);

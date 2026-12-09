@@ -31,10 +31,10 @@ export async function POST(req: Request) {
 
     await ensureStoreLoaded();
 
-    const { valid, record } = await verifyOtpCodeAsync(identifier, otp);
+    const { valid, record, error: otpError } = await verifyOtpCodeAsync(identifier, otp);
     if (!valid) {
       return NextResponse.json(
-        { detail: "Invalid or expired OTP code. Please request a new code." },
+        { detail: otpError || "Invalid or expired OTP code. Please request a new code." },
         { status: 400 }
       );
     }
@@ -123,6 +123,15 @@ export async function POST(req: Request) {
     }
 
     // ── 2. SIGN UP / REGISTRATION FLOW ONLY ──
+    if (user && user.email_verified) {
+      return NextResponse.json(
+        {
+          detail: `An account with email "${identifier}" already exists and is verified. Please Sign In instead.`,
+        },
+        { status: 409 }
+      );
+    }
+
     const isVendor = record?.is_vendor !== undefined ? record.is_vendor : isShopOwner;
     const finalName = record?.name || name || identifier.split("@")[0] || "User";
 
@@ -177,17 +186,17 @@ export async function POST(req: Request) {
           address: record?.address || "Commercial Market Location",
           latitude: record?.latitude || 13.0827,
           longitude: record?.longitude || 80.2707,
-          upi_id: record?.upi_id || `${user.email.split("@")[0]}@okaxis`,
+          upi_id: record?.upi_id || null,
           photo_url: record?.photo_url || null,
           document_url: record?.document_url || null,
           verification_document_url: record?.document_url || null,
           verification_document_name: "Business License Document",
-          approval_status: "APPROVED",
-          approval_reason: "Verified during automated onboarding",
-          approved_at: new Date().toISOString(),
-          approved_by: "system_auto_verify",
+          approval_status: "PENDING",
+          approval_reason: null,
+          approved_at: null,
+          approved_by: null,
           rejected_at: null,
-          is_active: true,
+          is_active: false,
           location_verified: true,
           created_at: new Date().toISOString(),
         };

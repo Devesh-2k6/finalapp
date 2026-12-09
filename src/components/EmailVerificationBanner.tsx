@@ -1,16 +1,15 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Mail, AlertCircle, RefreshCw, CheckCircle2, X, Zap } from "lucide-react";
+import { Mail, AlertCircle, RefreshCw, CheckCircle2, X } from "lucide-react";
 import { useAuth } from "@/contexts/AuthenticationContext";
-import { resendVerification, instantVerifyEmail } from "@/services/auth";
+import { resendVerification } from "@/services/auth";
 import { getErrorMessage } from "@/api/errors";
 
 export function EmailVerificationBanner() {
-  const { user, isAuthenticated, refreshUser } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const [dismissed, setDismissed] = useState(false);
   const [resending, setResending] = useState(false);
-  const [verifyingInstant, setVerifyingInstant] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -37,22 +36,6 @@ export function EmailVerificationBanner() {
   if (!isAuthenticated || !user || user.email_verified === true || dismissed) {
     return null;
   }
-
-  const handleInstantVerify = async () => {
-    if (!user.email || verifyingInstant) return;
-    setVerifyingInstant(true);
-    setStatusMessage(null);
-    try {
-      await instantVerifyEmail(user.email);
-      setStatusMessage({ type: "success", text: "⚡ Email verified successfully! Full privileges unlocked." });
-      await refreshUser();
-    } catch (err: unknown) {
-      const msg = getErrorMessage(err);
-      setStatusMessage({ type: "error", text: msg });
-    } finally {
-      setVerifyingInstant(false);
-    }
-  };
 
   const handleResend = async () => {
     if (!user.email || cooldown > 0 || resending) return;
@@ -113,17 +96,6 @@ export function EmailVerificationBanner() {
               {statusMessage.text}
             </span>
           )}
-
-          <button
-            type="button"
-            onClick={handleInstantVerify}
-            disabled={verifyingInstant}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black text-xs transition shadow-sm disabled:opacity-50 cursor-pointer"
-            title="Instant Dev Mode Verification"
-          >
-            {verifyingInstant ? <RefreshCw size={13} className="animate-spin" /> : <Zap size={13} />}
-            1-Click Verify
-          </button>
 
           <button
             type="button"

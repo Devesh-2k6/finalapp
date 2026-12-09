@@ -127,7 +127,6 @@ export const LoginScreen: React.FC<AuthScreenProps> = ({ navigation, route }) =>
   const [forgotSending, setForgotSending] = useState(false);
   const [forgotResetting, setForgotResetting] = useState(false);
   const [forgotCooldown, setForgotCooldown] = useState(0);
-  const [forgotDevCode, setForgotDevCode] = useState<string | null>(null);
   const [forgotStatusMsg, setForgotStatusMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const [error, setError] = useState<string | null>(null);
@@ -339,12 +338,9 @@ export const LoginScreen: React.FC<AuthScreenProps> = ({ navigation, route }) =>
       const intent = (otpSourceTab === "signup" || tab === "signup") ? "register" : "login";
       const res = await sendOtp(idToSend, undefined, roleMode, intent);
       setOtpIdentifier(idToSend);
-      setOtpCooldown(res.expires_in_seconds || 60);
+      setOtpCooldown(res.expires_in_seconds ? Math.min(60, res.expires_in_seconds) : 60);
       setTab("otp");
       setOtpCode(""); // Start EMPTY - customer enters OTP from email
-      if (res.dev_code) {
-        setForgotDevCode(res.dev_code);
-      }
       setOtpStatusMsg({
         type: "success",
         text: res.message || `6-digit verification code sent to ${idToSend}.`,
@@ -431,11 +427,8 @@ export const LoginScreen: React.FC<AuthScreenProps> = ({ navigation, route }) =>
           // Mandatory OTP verification transition (100% same as Vercel)
           setOtpIdentifier(cleanEmail);
           setOtpSourceTab("signup");
-          setOtpCooldown(res.expires_in_seconds || 60);
+          setOtpCooldown(60);
           setOtpCode(""); // Start EMPTY - customer MUST verify with OTP
-          if (res.dev_code) {
-            setForgotDevCode(res.dev_code);
-          }
           setTab("otp");
           setOtpStatusMsg({
             type: "success",
@@ -482,11 +475,8 @@ export const LoginScreen: React.FC<AuthScreenProps> = ({ navigation, route }) =>
           // Mandatory OTP verification transition (100% same as Vercel)
           setOtpIdentifier(cleanEmail);
           setOtpSourceTab("signup");
-          setOtpCooldown(res.expires_in_seconds || 60);
+          setOtpCooldown(60);
           setOtpCode(""); // Start EMPTY - vendor MUST verify with OTP
-          if (res.dev_code) {
-            setForgotDevCode(res.dev_code);
-          }
           setTab("otp");
           setOtpStatusMsg({
             type: "success",
@@ -546,6 +536,7 @@ export const LoginScreen: React.FC<AuthScreenProps> = ({ navigation, route }) =>
         const targetEmail = loginEmail.trim().toLowerCase();
         setOtpIdentifier(targetEmail);
         setOtpSourceTab("login");
+        setOtpCooldown(60);
         setTab("otp");
         setOtpCode(""); // Start EMPTY - user must enter OTP
         setOtpStatusMsg({
@@ -570,20 +561,15 @@ export const LoginScreen: React.FC<AuthScreenProps> = ({ navigation, route }) =>
     setError(null);
     setForgotSending(true);
     setForgotStatusMsg(null);
-    setForgotDevCode(null);
     try {
       setForgotEmail(cleanEmail);
       const res = await forgotPassword(cleanEmail);
-      setForgotDevCode(res.dev_code || null);
       setForgotCooldown(res.cooldown_remaining || 60);
       setForgotStep("reset");
       setForgotStatusMsg({
         type: "success",
         text: res.message || `A 6-digit code has been sent to ${cleanEmail}.`,
       });
-      if (res.dev_code) {
-        setForgotOtp(res.dev_code);
-      }
     } catch (err: any) {
       const msg = err?.message || "Failed to send password reset code.";
       setError(msg);
@@ -887,21 +873,6 @@ export const LoginScreen: React.FC<AuthScreenProps> = ({ navigation, route }) =>
                     )}
                   </TouchableOpacity>
 
-                  {roleMode === "vendor" && (
-                    <TouchableOpacity
-                      style={styles.quickFillVendorBtn}
-                      onPress={() => {
-                        setLoginEmail("deveshsuresh7@gmail.com");
-                        setLoginPassword("1234567");
-                      }}
-                      activeOpacity={0.8}
-                    >
-                      <Sparkles size={14} color={Colors.amberBright} />
-                      <Text style={styles.quickFillVendorText}>
-                        1-Tap Fill: deveshsuresh7@gmail.com (Naveen Bakery)
-                      </Text>
-                    </TouchableOpacity>
-                  )}
                 </View>
               ) : (
                 /* OTP Mode */
@@ -1250,27 +1221,9 @@ export const LoginScreen: React.FC<AuthScreenProps> = ({ navigation, route }) =>
               <View style={{ marginBottom: 4 }}>
                 <Text style={{ fontSize: 13, color: Colors.textSecondary }}>
                   Verification code sent to{" "}
-                  <Text style={{ color: Colors.textPrimary, fontWeight: "700" }}>{otpIdentifier}</Text>
+                  <Text style={{ color: Colors.textPrimary, fontWeight: "700" }}>{otpIdentifier}</Text>. Check Inbox or Spam and enter it manually.
                 </Text>
               </View>
-
-              {/* Dev Code Quick Auto-Fill Helper if present */}
-              {forgotDevCode && (
-                <View
-                  style={[
-                    styles.statusBanner,
-                    styles.statusBannerSuccess,
-                    { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-                  ]}
-                >
-                  <Text style={[styles.statusBannerText, { color: Colors.primaryBright, fontWeight: "700" }]}>
-                    Dev Code: {forgotDevCode}
-                  </Text>
-                  <TouchableOpacity onPress={() => setOtpCode(forgotDevCode)}>
-                    <Text style={{ fontSize: 11, fontWeight: "800", color: Colors.primaryBright }}>FILL CODE</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
 
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>6-DIGIT VERIFICATION CODE</Text>
@@ -1412,19 +1365,8 @@ export const LoginScreen: React.FC<AuthScreenProps> = ({ navigation, route }) =>
                     Set New Password
                   </Text>
                   <Text style={{ fontSize: 12, color: Colors.textMuted, marginBottom: 8 }}>
-                    Verification code sent to <Text style={{ color: Colors.textPrimary, fontWeight: "700" }}>{forgotEmail}</Text>
+                    Verification code sent to <Text style={{ color: Colors.textPrimary, fontWeight: "700" }}>{forgotEmail}</Text>. Check your Inbox or Spam folder.
                   </Text>
-
-                  {forgotDevCode && (
-                    <View style={[styles.statusBanner, styles.statusBannerSuccess, { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }]}>
-                      <Text style={[styles.statusBannerText, { color: Colors.primaryBright, fontWeight: "700" }]}>
-                        Dev Code: {forgotDevCode}
-                      </Text>
-                      <TouchableOpacity onPress={() => setForgotOtp(forgotDevCode)}>
-                        <Text style={{ fontSize: 11, fontWeight: "800", color: Colors.primaryBright }}>FILL CODE</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
 
                   <View style={styles.inputGroup}>
                     <Text style={styles.inputLabel}>6-DIGIT VERIFICATION CODE</Text>

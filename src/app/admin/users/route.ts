@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
-import { ensureStoreLoaded, getAllUsersAsync } from "@/lib/server-otp";
+import { ensureStoreLoaded, getAllUsersAsync, requireAdminAsync } from "@/lib/server-otp";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export async function GET(req: Request) {
   try {
+    const auth = await requireAdminAsync(req);
+    if (!auth.ok) {
+      return NextResponse.json({ detail: auth.detail }, { status: auth.status });
+    }
     await ensureStoreLoaded();
     const { searchParams } = new URL(req.url);
     const search = (searchParams.get("search") || "").trim().toLowerCase();

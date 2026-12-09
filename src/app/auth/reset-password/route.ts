@@ -23,9 +23,9 @@ export async function POST(req: Request) {
     }
 
     await ensureStoreLoaded();
-    const { valid } = await verifyOtpCodeAsync(email, otp);
+    const { valid, error: otpError } = await verifyOtpCodeAsync(email, otp);
     if (!valid) {
-      return NextResponse.json({ detail: "Invalid or expired OTP code." }, { status: 400 });
+      return NextResponse.json({ detail: otpError || "Invalid or expired OTP code." }, { status: 400 });
     }
 
     const user = await getUserAsync(email);
@@ -34,6 +34,7 @@ export async function POST(req: Request) {
     }
 
     user.password_hash = newPassword;
+    user.email_verified = true;
     await saveUserAsync(user);
 
     const token = createToken(user.id, user.role);

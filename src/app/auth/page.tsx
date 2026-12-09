@@ -172,7 +172,6 @@ export default function AuthPage() {
   // OTP Verification States
   const [otpIdentifier, setOtpIdentifier] = useState("");
   const [otpCode, setOtpCode] = useState("");
-  const [otpDevCode, setOtpDevCode] = useState<string | null>(null);
   const [otpSent, setOtpSent] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [verifyingOtpLoading, setVerifyingOtpLoading] = useState(false);
@@ -189,7 +188,6 @@ export default function AuthPage() {
   const [forgotSending, setForgotSending] = useState(false);
   const [forgotResetting, setForgotResetting] = useState(false);
   const [forgotCooldown, setForgotCooldown] = useState(0);
-  const [forgotDevCode, setForgotDevCode] = useState<string | null>(null);
   const [forgotStatusMsg, setForgotStatusMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const [error, setError] = useState("");
@@ -307,16 +305,15 @@ export default function AuthPage() {
     setOtpCode("");
     try {
       const intent = (otpSourceTab === "signup" || tab === "signup") ? "register" : "login";
-      const res = await sendOtp(idToSend, undefined, roleMode, intent);
+      await sendOtp(idToSend, undefined, roleMode, intent);
       setOtpIdentifier(idToSend);
       setOtpSent(true);
       setOtpCooldown(60);
       setTab("otp");
       setOtpCode("");
-      setOtpDevCode(res.dev_code || null);
       setOtpStatusMsg({
         type: "success",
-        text: `6-digit verification code sent to ${idToSend}. Please check your Inbox or Spam folder.`,
+        text: `6-digit verification code sent to ${idToSend}. Please check your Inbox or Spam folder and enter the code manually.`,
       });
     } catch (err: unknown) {
       setError(getErrorMessage(err));
@@ -393,7 +390,7 @@ export default function AuthPage() {
 
         const cleanEmail = customerEmail.trim().toLowerCase();
         try {
-          const res = await customerSignup({
+          await customerSignup({
             name: customerName.trim(),
             email: cleanEmail,
             password: customerPassword.trim(),
@@ -405,11 +402,10 @@ export default function AuthPage() {
           setOtpSent(true);
           setOtpCooldown(60);
           setOtpCode("");
-          setOtpDevCode(res.dev_code || null);
           setTab("otp");
           setOtpStatusMsg({
             type: "success",
-            text: `6-digit verification code sent to ${cleanEmail}. Please enter the code from your email (or spam folder) to activate your account.`,
+            text: `6-digit verification code sent to ${cleanEmail}. Please enter the code from your email (check Inbox or Spam) to activate your account.`,
           });
         } catch (apiErr: any) {
           setError(getErrorMessage(apiErr));
@@ -429,7 +425,7 @@ export default function AuthPage() {
 
         const cleanEmail = vendorEmail.trim().toLowerCase();
         try {
-          const res = await vendorSignup({
+          await vendorSignup({
             shop_name: vendorShopName.trim(),
             category: vendorCategory,
             email: cleanEmail,
@@ -449,11 +445,10 @@ export default function AuthPage() {
           setOtpSent(true);
           setOtpCooldown(60);
           setOtpCode("");
-          setOtpDevCode(res.dev_code || null);
           setTab("otp");
           setOtpStatusMsg({
             type: "success",
-            text: `Shop registered! 6-digit verification code sent to ${cleanEmail}. Please enter the code from your email (or spam folder) to activate your shop.`,
+            text: `Shop registered! 6-digit verification code sent to ${cleanEmail}. Please enter the code from your email (check Inbox or Spam) to activate your shop.`,
           });
         } catch (apiErr: any) {
           setError(getErrorMessage(apiErr));
@@ -512,6 +507,8 @@ export default function AuthPage() {
         const targetEmail = loginEmail.trim().toLowerCase();
         setOtpIdentifier(targetEmail);
         setOtpSourceTab("login");
+        setOtpSent(true);
+        setOtpCooldown(60);
         setTab("otp");
         setOtpCode("");
         setOtpStatusMsg({
@@ -536,11 +533,9 @@ export default function AuthPage() {
     setError("");
     setForgotSending(true);
     setForgotStatusMsg(null);
-    setForgotDevCode(null);
     try {
       setForgotEmail(cleanEmail);
       const res = await forgotPassword(cleanEmail);
-      setForgotDevCode(res.dev_code || null);
       setForgotCooldown(res.cooldown_remaining || 60);
       setForgotStep("reset");
       setForgotStatusMsg({
@@ -829,25 +824,9 @@ export default function AuthPage() {
                     Set New Password
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-gray-400">
-                    We sent a verification code to <span className="font-bold text-slate-800 dark:text-slate-200">{forgotEmail}</span>.
+                    We sent a verification code to <span className="font-bold text-slate-800 dark:text-slate-200">{forgotEmail}</span>. Please check your Inbox or Spam folder.
                   </p>
                 </div>
-
-                {/* Dev Code Quick Auto-Fill Helper if present */}
-                {forgotDevCode && (
-                  <div className="bg-purple-50/80 dark:bg-purple-950/30 border border-purple-200/80 dark:border-purple-800/50 rounded-2xl p-3 text-xs flex items-center justify-between">
-                    <div className="text-purple-800 dark:text-purple-300">
-                      <span className="font-bold">Dev Code:</span> <span className="font-mono tracking-wider font-extrabold">{forgotDevCode}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setForgotOtp(forgotDevCode)}
-                      className="text-[11px] font-bold bg-purple-600 text-white px-2.5 py-1 rounded-lg hover:bg-purple-500 transition cursor-pointer"
-                    >
-                      Fill Code
-                    </button>
-                  </div>
-                )}
 
                 <div>
                   <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-gray-400 mb-1.5">
@@ -991,24 +970,8 @@ export default function AuthPage() {
             <p className="text-xs text-slate-500 dark:text-gray-400 text-center leading-relaxed">
               A 6-digit verification code was sent to <strong className="text-slate-800 dark:text-slate-200">{otpIdentifier || "your email"}</strong>.
               <br />
-              <span className="text-[11px] text-slate-500 dark:text-gray-400">Please check your <strong>Inbox</strong>, <strong>Spam</strong>, or <strong>Promotions</strong> tab.</span>
+              <span className="text-[11px] text-slate-500 dark:text-gray-400">Please check your <strong>Inbox</strong>, <strong>Spam</strong>, or <strong>Promotions</strong> tab and enter the code manually.</span>
             </p>
-
-            {otpDevCode && (
-              <div className="bg-purple-50/90 dark:bg-purple-950/40 border border-purple-200/90 dark:border-purple-800/60 rounded-2xl p-3 text-xs flex items-center justify-between shadow-sm">
-                <div className="text-purple-900 dark:text-purple-200">
-                  <span className="font-bold">Verification Code:</span>{" "}
-                  <span className="font-mono tracking-widest font-black text-sm ml-1 text-purple-700 dark:text-purple-300">{otpDevCode}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setOtpCode(otpDevCode)}
-                  className="text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white px-3 py-1.5 rounded-xl shadow transition cursor-pointer"
-                >
-                  Auto Fill
-                </button>
-              </div>
-            )}
 
             <div>
               <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-gray-400 mb-1.5">

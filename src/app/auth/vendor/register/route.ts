@@ -9,6 +9,7 @@ import {
   getShopByOwnerIdAsync,
   getUserAsync,
   saveUserAsync,
+  validateEmailDeliverableAsync,
   type StoredShop,
   type StoredUser,
 } from "@/lib/server-otp";
@@ -16,7 +17,7 @@ import {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const email = (body.email || "").trim().toLowerCase();
+    const rawEmail = (body.email || "").trim().toLowerCase();
     const shopName = (body.shop_name || "").trim();
     const password = (body.password || "").trim();
     const phoneNumber = (body.phone_number || "").trim();
@@ -37,12 +38,20 @@ export async function POST(req: Request) {
     const latitude = typeof body.latitude === "number" ? body.latitude : 13.0827;
     const longitude = typeof body.longitude === "number" ? body.longitude : 80.2707;
 
-    if (!email || !email.includes("@")) {
-      return NextResponse.json({ detail: "A valid email address is required." }, { status: 400 });
+    const emailCheck = await validateEmailDeliverableAsync(rawEmail);
+    if (!emailCheck.valid) {
+      return NextResponse.json({ detail: emailCheck.message }, { status: 400 });
     }
+    const email = emailCheck.clean;
 
-    if (!shopName) {
-      return NextResponse.json({ detail: "Store name is required." }, { status: 400 });
+    if (!shopName || shopName.length < 2) {
+      return NextResponse.json({ detail: "Store name is required (at least 2 characters)." }, { status: 400 });
+    }
+    if (!password || password.length < 6) {
+      return NextResponse.json({ detail: "Password must be at least 6 characters long." }, { status: 400 });
+    }
+    if (phoneNumber && phoneNumber.replace(/\D/g, "").length < 10) {
+      return NextResponse.json({ detail: "Please enter a valid 10-digit phone number." }, { status: 400 });
     }
 
     // Ensure store is synced from persistent cloud
@@ -69,9 +78,7 @@ export async function POST(req: Request) {
       password_hash: password || existingUser?.password_hash,
       created_at: existingUser?.created_at || new Date().toISOString(),
     };
-    await saveUserAsync(user);
-
-    // 2. Immediately create or update the pending StoredShop
+    // 2. Prepare pending StoredShop record
     const ownerPlaceholder = `vendor_${email}`;
     const existingShop =
       (await getShopByOwnerIdAsync(userId)) || (await getShopByOwnerIdAsync(ownerPlaceholder));
@@ -102,13 +109,19 @@ export async function POST(req: Request) {
       location_verified: true,
       created_at: existingShop?.created_at || new Date().toISOString(),
     };
-    await saveShopAsync(shop);
 
-    // 3. Save OTP record
+    // 3. Send 6-digit OTP code through Gmail SMTP first (fail before saving if undeliverable)
     const code = generateOtp();
+    await sendSmtpOtp(email, code, shopName);
+
+    // 4. Persist pending user, shop, and OTP record
+    await saveUserAsync(user);
+    await saveShopAsync(shop);
     await saveOtpAsync(email, code, {
       name: shopName,
       is_vendor: true,
+      intent: "register",
+      role: "vendor",
       hashed_password: password,
       password,
       phone_number: phoneNumber,
@@ -121,18 +134,10 @@ export async function POST(req: Request) {
       longitude,
     });
 
-    // 4. Send 6-digit OTP code through Gmail SMTP
-    try {
-      await sendSmtpOtp(email, code, shopName);
-    } catch (smtpErr: any) {
-      console.warn("[SMTP DISPATCH NOTICE] Email sending error, provided dev_code fallback:", smtpErr.message);
-    }
-
     return NextResponse.json({
       success: true,
-      message: `Shop registered! 6-digit verification code sent to ${email}.`,
+      message: `Shop registered! 6-digit verification code sent to ${email}. Please check your Inbox or Spam folder.`,
       expires_in_seconds: 600,
-      dev_code: code,
     });
   } catch (err: any) {
     return NextResponse.json(

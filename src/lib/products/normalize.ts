@@ -52,6 +52,12 @@ export function normalizeProduct(prod: any, shop?: any) {
           approval_status: "APPROVED",
         });
 
+  const parsedQty = Number(prod.quantity);
+  const safeQuantity =
+    prod.quantity !== undefined && prod.quantity !== null && !isNaN(parsedQty)
+      ? Math.max(0, Math.floor(parsedQty))
+      : 1;
+
   return {
     id: prod.id || crypto.randomUUID(),
     shop_id: prod.shop_id || resolvedShop.id || "shop_nithiya_001",
@@ -60,7 +66,7 @@ export function normalizeProduct(prod: any, shop?: any) {
     discount_price: discountPrice,
     current_price: discountPrice,
     discount_percent: discountPercent,
-    quantity: Number(prod.quantity) || 1,
+    quantity: safeQuantity,
     manufacturing_date: prod.manufacturing_date || new Date().toISOString(),
     expiry_date: prod.expiry_date || new Date(Date.now() + 86400000 * 3).toISOString(),
     category: prod.category || "OTHER",

@@ -20,7 +20,14 @@ export async function POST(
       return NextResponse.json({ detail: "Order not found" }, { status: 404 });
     }
 
-    if (order.delivery_pin && order.delivery_pin.trim() !== pin) {
+    if (["DELIVERED", "COMPLETED", "CANCELLED"].includes(String(order.status || "").toUpperCase())) {
+      return NextResponse.json(
+        { detail: `Order is already ${order.status}.` },
+        { status: 400 }
+      );
+    }
+
+    if (!order.delivery_pin || order.delivery_pin.trim() !== pin) {
       return NextResponse.json({ detail: "Invalid 4-digit delivery PIN." }, { status: 400 });
     }
 

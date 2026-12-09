@@ -84,7 +84,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ route, navigatio
   const quantityDiscountSaved = (rawSubtotal * quantityDiscountPct) / 100;
   const subtotal = rawSubtotal - quantityDiscountSaved;
 
-  const deliveryFee = 35.0;
+  const deliveryFee = product.shop?.delivery_fee ?? 35.0;
   const discountSaved = promoApplied ? subtotal * 0.1 : 0.0;
   const total = Math.max(0, subtotal + deliveryFee - discountSaved);
   const totalMrpSavings = Math.max(0, (product.original_price * currentQty) - (total - deliveryFee));
@@ -94,11 +94,12 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ route, navigatio
   const displayImage = product.front_image_url || defaultImage;
 
   const handleApplyPromo = () => {
-    if (promoCode.trim().toUpperCase() === "ZERO50" || promoCode.trim().toUpperCase() === "EXPIRYGO" || promoCode.trim().length >= 3) {
+    const cleanPromo = promoCode.trim().toUpperCase();
+    if (cleanPromo === "ZERO50" || cleanPromo === "EXPIRYGO") {
       setPromoApplied(true);
       setError(null);
     } else {
-      setError("Please enter a valid coupon code (e.g. ZERO50)");
+      setError("Invalid coupon code. Valid promo codes: ZERO50, EXPIRYGO.");
     }
   };
 

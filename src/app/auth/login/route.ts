@@ -1,73 +1,52 @@
 import { NextResponse } from "next/server";
-import crypto from "crypto";
 import {
   ensureStoreLoaded,
   getUserAsync,
-  getOtpRecord,
-  saveUserAsync,
+  generateOtp,
+  saveOtpAsync,
+  sendSmtpOtp,
   createToken,
-  type StoredUser,
+  validateEmailSyntaxAndTypos,
 } from "@/lib/server-otp";
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const email = (body.email || "").trim().toLowerCase();
+    const rawEmail = (body.email || "").trim().toLowerCase();
     const password = (body.password || "").trim();
 
-    if (!email || !password) {
+    if (!rawEmail || !password) {
       return NextResponse.json({ detail: "Email and password are required." }, { status: 400 });
     }
+
+    const emailCheck = validateEmailSyntaxAndTypos(rawEmail);
+    if (!emailCheck.valid) {
+      return NextResponse.json({ detail: emailCheck.message }, { status: 400 });
+    }
+    const email = emailCheck.clean;
 
     // Always ensure fresh data from persistent cloud store
     await ensureStoreLoaded();
 
-    // Platform Admin check
-    if (email === "devpant2006@gmail.com") {
-      const token = createToken("admin_devesh_001", "ADMIN");
-      return NextResponse.json({
-        access_token: token,
-        token_type: "bearer",
-        user: {
-          id: "admin_devesh_001",
-          email: "devpant2006@gmail.com",
-          name: "Devesh Admin",
-          role: "ADMIN",
-          is_shop_owner: false,
-          email_verified: true,
-        },
-      });
-    }
-
-    let user = await getUserAsync(email);
-
-    // If user not yet in users table, check if they registered via OTP with matching password
-    if (!user) {
-      const otpRec = getOtpRecord(email);
-      if (otpRec && (otpRec.password === password || otpRec.hashed_password === password)) {
-        user = {
-          id: crypto.randomUUID(),
-          email,
-          name: otpRec.name || email.split("@")[0],
-          role: otpRec.is_vendor ? "VENDOR" : "CUSTOMER",
-          is_shop_owner: Boolean(otpRec.is_vendor),
-          email_verified: true,
-          phone_number: otpRec.phone_number,
-          password_hash: password,
-          created_at: new Date().toISOString(),
-        };
-        await saveUserAsync(user);
-      }
-    }
-
+    const user = await getUserAsync(email);
     if (!user) {
       return NextResponse.json(
-        { detail: "Account not found with this email. Please sign up." },
+        { detail: "Account not found with this email. Please sign up first." },
         { status: 401 }
       );
     }
 
-    if (user.password_hash && user.password_hash !== password) {
+    if (!user.password_hash) {
+      return NextResponse.json(
+        {
+          detail:
+            "This account does not have a password set yet. Please use 6-Digit OTP Sign In or click 'Forgot password?' to set one.",
+        },
+        { status: 401 }
+      );
+    }
+
+    if (user.password_hash !== password) {
       return NextResponse.json(
         { detail: "Invalid password. Please check your credentials." },
         { status: 401 }
@@ -116,10 +95,24 @@ export async function POST(req: Request) {
       );
     }
 
-    // Auto-mark email as verified upon successful password entry
+    // Strict Email Verification Gate: never auto-verify on password login!
     if (!user.email_verified) {
-      user.email_verified = true;
-      await saveUserAsync(user);
+      const code = generateOtp();
+      await sendSmtpOtp(email, code, user.name);
+      await saveOtpAsync(email, code, {
+        role: user.role.toLowerCase(),
+        intent: "login",
+        is_vendor: isVendorAccount,
+        name: user.name,
+      });
+
+      return NextResponse.json(
+        {
+          detail:
+            "Your email is not verified yet. We sent a fresh 6-digit verification code to your email. Please enter it to activate your account.",
+        },
+        { status: 403 }
+      );
     }
 
     const token = createToken(user.id, user.role);

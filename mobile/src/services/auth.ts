@@ -77,7 +77,6 @@ export type SendOtpResponse = {
   message: string;
   expires_in_seconds: number;
   cooldown_remaining?: number;
-  dev_code?: string;
 };
 
 export async function sendOtp(
@@ -160,7 +159,6 @@ export type ForgotPasswordResponse = {
   message: string;
   expires_in_seconds?: number;
   cooldown_remaining?: number;
-  dev_code?: string;
 };
 
 export type ResetPasswordInput = {

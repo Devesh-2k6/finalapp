@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
-import { ensureStoreLoaded, getShopByIdAsync, saveShopAsync, getUserByIdAsync } from "@/lib/server-otp";
+import { ensureStoreLoaded, getShopByIdAsync, saveShopAsync, getUserByIdAsync, requireAdminAsync } from "@/lib/server-otp";
 
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireAdminAsync(req);
+    if (!auth.ok) {
+      return NextResponse.json({ detail: auth.detail }, { status: auth.status });
+    }
     await ensureStoreLoaded();
     const { id } = await params;
     const body = await req.json().catch(() => ({}));

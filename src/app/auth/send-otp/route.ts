@@ -5,19 +5,22 @@ import {
   generateOtp,
   saveOtpAsync,
   sendSmtpOtp,
+  validateEmailDeliverableAsync,
 } from "@/lib/server-otp";
 
 export async function POST(req: Request) {
   try {
     await ensureStoreLoaded();
     const body = await req.json();
-    const identifier = (body.identifier || "").trim().toLowerCase();
+    const rawIdentifier = (body.identifier || "").trim().toLowerCase();
     const role = (body.role || "").trim().toLowerCase(); // "customer" | "vendor" | "admin"
     const intent = (body.intent || "login").trim().toLowerCase(); // "login" | "register"
 
-    if (!identifier) {
-      return NextResponse.json({ detail: "Email address is required." }, { status: 400 });
+    const emailCheck = await validateEmailDeliverableAsync(rawIdentifier);
+    if (!emailCheck.valid) {
+      return NextResponse.json({ detail: emailCheck.message }, { status: 400 });
     }
+    const identifier = emailCheck.clean;
 
     const user = await getUserAsync(identifier);
 
@@ -96,7 +99,7 @@ export async function POST(req: Request) {
       // If user exists but email_verified is false, allow resending OTP to complete activation
     }
 
-    // Generate & Dispatch 6-Digit OTP Code
+    // Generate & Dispatch 6-Digit OTP Code via SMTP
     const code = generateOtp();
     await saveOtpAsync(identifier, code, {
       role: role || (user?.role?.toLowerCase() ?? "customer"),
@@ -105,17 +108,12 @@ export async function POST(req: Request) {
       name: user?.name,
     });
 
-    try {
-      await sendSmtpOtp(identifier, code, user?.name);
-    } catch (smtpErr: any) {
-      console.warn("[SMTP DISPATCH NOTICE] Email sending error, provided dev_code fallback:", smtpErr.message);
-    }
+    await sendSmtpOtp(identifier, code, user?.name);
 
     return NextResponse.json({
       success: true,
-      message: `6-digit verification code sent to ${identifier}.`,
+      message: `6-digit verification code sent to ${identifier}. Please check your Inbox or Spam folder.`,
       expires_in_seconds: 600,
-      dev_code: code,
     });
   } catch (err: any) {
     return NextResponse.json({ detail: err.message || "Failed to dispatch OTP" }, { status: 500 });

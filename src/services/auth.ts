@@ -17,7 +17,6 @@ export type AuthResponse = {
   access_token: string;
   token_type: string;
   user: AuthUser;
-  dev_otp?: string;
 };
 
 export type VerifyEmailResponse = {
@@ -174,7 +173,6 @@ export type SendOtpResponse = {
   message: string;
   expires_in_seconds: number;
   cooldown_remaining?: number;
-  dev_code?: string;
 };
 
 export async function sendOtp(
@@ -229,7 +227,6 @@ export type ForgotPasswordResponse = {
   message: string;
   expires_in_seconds?: number;
   cooldown_remaining?: number;
-  dev_code?: string;
 };
 
 export type ResetPasswordInput = {

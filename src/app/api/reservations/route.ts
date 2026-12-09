@@ -6,9 +6,9 @@ import {
   getAllShopsAsync,
   getAllReservationsAsync,
   addReservationAsync,
+  adjustProductStockAsync,
   getUserByIdAsync,
   verifyToken,
-  saveStoreAsync,
 } from "@/lib/server-otp";
 import { normalizeProduct } from "@/lib/products/normalize";
 
@@ -73,54 +73,57 @@ export async function POST(req: Request) {
 
     const authHeader = req.headers.get("authorization") || "";
     const token = authHeader.replace(/^Bearer\s+/i, "").trim();
-    let userId = body.user_id || body.customer_id;
-    let userEmail: string | undefined = undefined;
-    let userName: string | undefined = undefined;
-
-    if (token) {
-      const payload = verifyToken(token);
-      if (payload?.sub) {
-        userId = payload.sub;
-        const user = await getUserByIdAsync(payload.sub);
-        if (user) {
-          userId = user.id;
-          userEmail = user.email;
-          userName = user.name;
-        }
-      }
+    const payload = token ? verifyToken(token) : null;
+    if (!payload?.sub) {
+      return NextResponse.json({ detail: "Please sign in to reserve deals." }, { status: 401 });
     }
 
-    if (!userId) {
-      userId = "guest_" + Date.now();
-    }
+    const userId = payload.sub;
+    const user = await getUserByIdAsync(payload.sub);
+    const userEmail = user?.email;
+    const userName = user?.name;
 
     const products = await getAllProductsAsync();
     const shops = await getAllShopsAsync();
-    let product = products.find((p) => p.id === productId);
+    const rawProduct = products.find((p) => p.id === productId);
 
-    if (!product) {
-      const fallbackShop = shops[0];
-      product = normalizeProduct(
+    if (!rawProduct) {
+      return NextResponse.json({ detail: "Product not found or no longer available." }, { status: 404 });
+    }
+
+    const shop = shops.find((s) => s.id === rawProduct.shop_id) || rawProduct.shop;
+    const product = normalizeProduct(rawProduct, shop);
+
+    if (!product.is_active) {
+      return NextResponse.json({ detail: "This deal is currently inactive." }, { status: 400 });
+    }
+    if (product.shop?.approval_status && product.shop.approval_status !== "APPROVED") {
+      return NextResponse.json({ detail: "This store is not currently active." }, { status: 400 });
+    }
+    const expMs = new Date(product.expiry_date).getTime();
+    if (!isNaN(expMs) && expMs < Date.now()) {
+      return NextResponse.json({ detail: "This product has expired." }, { status: 400 });
+    }
+
+    const safeQty = Math.max(1, Math.floor(quantity));
+    if (product.quantity < safeQty) {
+      return NextResponse.json(
         {
-          id: productId,
-          name: body.product_name || "Surplus Deal Item",
-          original_price: Number(body.price) || 50,
-          discount_price: Number(body.price) || 40,
-          quantity: 10,
+          detail:
+            product.quantity <= 0
+              ? "Sorry, this item is out of stock."
+              : `Only ${product.quantity} unit(s) available in stock.`,
         },
-        fallbackShop
+        { status: 400 }
       );
-    } else {
-      const shop = shops.find((s) => s.id === product.shop_id) || product.shop || shops[0];
-      product = normalizeProduct(product, shop);
     }
 
     const unitPrice =
       product.current_price ?? product.discount_price ?? product.original_price ?? 0;
-    const totalPrice = unitPrice * quantity;
+    const totalPrice = unitPrice * safeQty;
 
-    // Decrement stock
-    product.quantity = Math.max(0, (product.quantity || 1) - quantity);
+    // Persist stock decrement
+    await adjustProductStockAsync(product.id, -safeQty);
 
     // 6-digit pickup code
     const pickupCode = String(crypto.randomInt(100000, 999999));
@@ -130,9 +133,9 @@ export async function POST(req: Request) {
       user_id: userId,
       customer_email: userEmail,
       customer_name: userName || body.customer_name,
-      shop_id: product.shop?.id || product.shop_id || "shop_nithiya_001",
+      shop_id: product.shop?.id || product.shop_id,
       product_id: product.id,
-      quantity,
+      quantity: safeQty,
       total_price: totalPrice,
       status: "PENDING",
       payment_status: "UNPAID",

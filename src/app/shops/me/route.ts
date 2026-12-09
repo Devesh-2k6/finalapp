@@ -30,12 +30,6 @@ export async function GET(req: Request) {
       return NextResponse.json({ detail: "Shop not found" }, { status: 404 });
     }
 
-    // Auto-configure valid default UPI ID for seamless vendor store delivery enablement
-    if (!shop.upi_id || !shop.upi_id.trim()) {
-      shop.upi_id = "deveshsuresh7@okaxis";
-      await saveShopAsync(shop);
-    }
-
     return NextResponse.json(shop);
   } catch (err: any) {
     return NextResponse.json({ detail: err.message || "Failed to fetch shop" }, { status: 500 });
@@ -77,9 +71,22 @@ export async function PUT(req: Request) {
       created_at: new Date().toISOString(),
     };
 
+    // Whitelist only vendor-editable shop properties (never let vendors self-approve or alter owner_id)
     const updated = {
       ...existing,
-      ...body,
+      ...(typeof body.name === "string" && body.name.trim() ? { name: body.name.trim() } : {}),
+      ...(typeof body.address === "string" && body.address.trim() ? { address: body.address.trim() } : {}),
+      ...(typeof body.description === "string" ? { description: body.description.trim() } : {}),
+      ...(typeof body.category === "string" && body.category.trim() ? { category: body.category.trim() } : {}),
+      ...(typeof body.phone_number === "string" ? { phone_number: body.phone_number.trim() } : {}),
+      ...(body.upi_id !== undefined ? { upi_id: typeof body.upi_id === "string" ? body.upi_id.trim() || null : null } : {}),
+      ...(typeof body.latitude === "number" ? { latitude: body.latitude } : {}),
+      ...(typeof body.longitude === "number" ? { longitude: body.longitude } : {}),
+      ...(typeof body.photo_url === "string" ? { photo_url: body.photo_url } : {}),
+      ...(typeof body.document_url === "string" ? { document_url: body.document_url } : {}),
+      ...(typeof body.delivery_enabled === "boolean" ? { delivery_enabled: body.delivery_enabled } : {}),
+      ...(typeof body.delivery_fee === "number" && body.delivery_fee >= 0 ? { delivery_fee: body.delivery_fee } : {}),
+      ...(typeof body.min_order_amount === "number" && body.min_order_amount >= 0 ? { min_order_amount: body.min_order_amount } : {}),
       id: existing.id,
       owner_id: payload.sub,
     };

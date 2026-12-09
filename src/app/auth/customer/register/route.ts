@@ -7,23 +7,33 @@ import {
   sendSmtpOtp,
   getUserAsync,
   saveUserAsync,
+  validateEmailDeliverableAsync,
   type StoredUser,
 } from "@/lib/server-otp";
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const email = (body.email || "").trim().toLowerCase();
+    const rawEmail = (body.email || "").trim().toLowerCase();
     const name = (body.name || "").trim();
     const password = (body.password || "").trim();
 
-    if (!email || !email.includes("@")) {
-      return NextResponse.json({ detail: "A valid email address is required." }, { status: 400 });
+    if (!name || name.length < 2) {
+      return NextResponse.json({ detail: "Please enter your full name (at least 2 characters)." }, { status: 400 });
     }
+    if (!password || password.length < 6) {
+      return NextResponse.json({ detail: "Password must be at least 6 characters long." }, { status: 400 });
+    }
+
+    const emailCheck = await validateEmailDeliverableAsync(rawEmail);
+    if (!emailCheck.valid) {
+      return NextResponse.json({ detail: emailCheck.message }, { status: 400 });
+    }
+    const email = emailCheck.clean;
 
     await ensureStoreLoaded();
 
-    // Immediately save user record
+    // Check existing account state
     const existingUser = await getUserAsync(email);
     if (existingUser && existingUser.email_verified) {
       return NextResponse.json(
@@ -31,32 +41,35 @@ export async function POST(req: Request) {
         { status: 409 }
       );
     }
+
     const userId = existingUser?.id || crypto.randomUUID();
     const user: StoredUser = {
       id: userId,
       email,
-      name: name || existingUser?.name || "Customer",
+      name,
       role: "CUSTOMER",
       is_shop_owner: false,
       email_verified: false,
-      password_hash: password || existingUser?.password_hash,
+      password_hash: password,
       created_at: existingUser?.created_at || new Date().toISOString(),
     };
-    await saveUserAsync(user);
 
     const code = generateOtp();
-    await saveOtpAsync(email, code, { name: user.name, is_vendor: false, password });
-    try {
-      await sendSmtpOtp(email, code, user.name);
-    } catch (smtpErr: any) {
-      console.warn("[SMTP DISPATCH NOTICE] Email sending error, provided dev_code fallback:", smtpErr.message);
-    }
+    await sendSmtpOtp(email, code, user.name);
+
+    await saveUserAsync(user);
+    await saveOtpAsync(email, code, {
+      name: user.name,
+      is_vendor: false,
+      intent: "register",
+      role: "customer",
+      password,
+    });
 
     return NextResponse.json({
       success: true,
-      message: `6-digit verification code sent to ${email}.`,
+      message: `6-digit verification code sent to ${email}. Please check your Inbox or Spam folder.`,
       expires_in_seconds: 600,
-      dev_code: code,
     });
   } catch (err: any) {
     return NextResponse.json({ detail: err.message || "Failed to process registration" }, { status: 500 });

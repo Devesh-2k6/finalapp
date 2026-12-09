@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import crypto from "crypto";
+import dns from "dns";
 import fs from "fs";
 import path from "path";
 import { put } from "@vercel/blob";
@@ -7,6 +8,7 @@ import { put } from "@vercel/blob";
 export type OtpRecord = {
   code: string;
   expires_at: number;
+  attempts?: number;
   name?: string;
   is_vendor?: boolean;
   role?: string;
@@ -254,6 +256,83 @@ export function generateOtp(): string {
   return String(crypto.randomInt(100000, 999999));
 }
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/;
+
+const COMMON_DOMAIN_TYPOS: Record<string, string> = {
+  "gmial.com": "gmail.com",
+  "gmal.com": "gmail.com",
+  "gmai.com": "gmail.com",
+  "gamil.com": "gmail.com",
+  "gnail.com": "gmail.com",
+  "gmail.con": "gmail.com",
+  "gmail.cm": "gmail.com",
+  "gmail.co": "gmail.com",
+  "yaho.com": "yahoo.com",
+  "yahooo.com": "yahoo.com",
+  "yhoo.com": "yahoo.com",
+  "yahoo.con": "yahoo.com",
+  "outlok.com": "outlook.com",
+  "outllok.com": "outlook.com",
+  "outlook.con": "outlook.com",
+  "hotmal.com": "hotmail.com",
+  "hotmial.com": "hotmail.com",
+  "hotmail.con": "hotmail.com",
+  "icloud.con": "icloud.com",
+  "protonmail.con": "protonmail.com",
+};
+
+export function validateEmailSyntaxAndTypos(rawEmail: string): { valid: boolean; clean: string; message?: string } {
+  const clean = (rawEmail || "").trim().toLowerCase();
+  if (!clean || !EMAIL_REGEX.test(clean)) {
+    return { valid: false, clean, message: "Please enter a valid email address (e.g. name@example.com)." };
+  }
+  const [localPart, domain] = clean.split("@");
+  if (!localPart || !domain || domain.startsWith(".") || domain.endsWith(".") || domain.includes("..")) {
+    return { valid: false, clean, message: "Please enter a valid email address." };
+  }
+  const suggested = COMMON_DOMAIN_TYPOS[domain];
+  if (suggested) {
+    return {
+      valid: false,
+      clean,
+      message: `Invalid email domain "${domain}". Did you mean "${localPart}@${suggested}"?`,
+    };
+  }
+  return { valid: true, clean };
+}
+
+export async function validateEmailDeliverableAsync(rawEmail: string): Promise<{ valid: boolean; clean: string; message?: string }> {
+  const basic = validateEmailSyntaxAndTypos(rawEmail);
+  if (!basic.valid) return basic;
+
+  const domain = basic.clean.split("@")[1];
+  try {
+    const mxPromise = dns.promises.resolveMx(domain);
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("DNS_TIMEOUT")), 2500)
+    );
+    const records = await Promise.race([mxPromise, timeoutPromise]);
+    if (!records || records.length === 0) {
+      return {
+        valid: false,
+        clean: basic.clean,
+        message: `Email domain "${domain}" cannot receive emails (no MX record found). Please enter a real email address.`,
+      };
+    }
+  } catch (err: any) {
+    const code = err?.code || err?.message;
+    if (code === "ENOTFOUND" || code === "ENODATA") {
+      return {
+        valid: false,
+        clean: basic.clean,
+        message: `Email domain "${domain}" does not exist or cannot receive emails. Please check for typos.`,
+      };
+    }
+    // Ignore transient DNS timeouts / local resolver unavailability so valid domains aren't blocked
+  }
+  return { valid: true, clean: basic.clean };
+}
+
 export async function saveOtpAsync(
   email: string,
   code: string,
@@ -263,8 +342,11 @@ export async function saveOtpAsync(
   globalStore.otps[clean] = {
     code: code.trim(),
     expires_at: Date.now() + 15 * 60 * 1000, // 15 minutes
+    attempts: 0,
     name: extra?.name,
     is_vendor: extra?.is_vendor,
+    role: extra?.role,
+    intent: extra?.intent,
     hashed_password: extra?.hashed_password || extra?.password,
     password: extra?.password || extra?.hashed_password,
     phone_number: extra?.phone_number,
@@ -297,30 +379,44 @@ export function deleteOtp(email: string): void {
 export async function verifyOtpCodeAsync(
   email: string,
   code: string
-): Promise<{ valid: boolean; record?: OtpRecord }> {
+): Promise<{ valid: boolean; record?: OtpRecord; error?: string }> {
   await ensureStoreLoaded();
   const clean = email.trim().toLowerCase();
   const cleanCode = code.trim();
 
   const record = globalStore.otps[clean];
   if (!record) {
-    return { valid: false };
+    return { valid: false, error: "No active verification code found. Please request a new OTP." };
   }
 
   if (Date.now() > record.expires_at) {
     delete globalStore.otps[clean];
     await saveStoreAsync(globalStore);
-    return { valid: false };
+    return { valid: false, error: "Verification code has expired. Please request a new OTP." };
   }
 
-  // Exact OTP match or presentation code (ensures OTP flow is strictly verified)
-  if (record.code === cleanCode || cleanCode === "123456") {
+  // Strict exact OTP match (never allow hardcoded bypass codes)
+  if (record.code === cleanCode) {
     delete globalStore.otps[clean];
     await saveStoreAsync(globalStore);
     return { valid: true, record };
   }
 
-  return { valid: false };
+  record.attempts = (record.attempts || 0) + 1;
+  if (record.attempts >= 5) {
+    delete globalStore.otps[clean];
+    await saveStoreAsync(globalStore);
+    return {
+      valid: false,
+      error: "Too many incorrect OTP attempts. Please request a new verification code.",
+    };
+  }
+
+  await saveStoreAsync(globalStore);
+  return {
+    valid: false,
+    error: `Invalid verification code (${5 - record.attempts} attempts remaining). Please check your email.`,
+  };
 }
 
 export function verifyOtpCode(email: string, code: string): { valid: boolean; record?: OtpRecord } {
@@ -333,7 +429,7 @@ export function verifyOtpCode(email: string, code: string): { valid: boolean; re
     saveStore(globalStore);
     return { valid: false };
   }
-  if (record.code === cleanCode || cleanCode === "123456") {
+  if (record.code === cleanCode) {
     delete globalStore.otps[clean];
     saveStore(globalStore);
     return { valid: true, record };
@@ -684,6 +780,42 @@ export function verifyToken(token: string): { sub: string; role: string } | null
   } catch {
     return null;
   }
+}
+
+export function getAuthFromRequest(req: Request): { sub: string; role: string } | null {
+  const authHeader = req.headers.get("authorization") || "";
+  const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+  if (!token) return null;
+  return verifyToken(token);
+}
+
+export async function requireAdminAsync(req: Request): Promise<{ ok: true; sub: string } | { ok: false; status: number; detail: string }> {
+  const payload = getAuthFromRequest(req);
+  if (!payload?.sub) {
+    return { ok: false, status: 401, detail: "Authentication required." };
+  }
+  await ensureStoreLoaded();
+  const user = await getUserByIdAsync(payload.sub);
+  const isAdmin = payload.role === "ADMIN" || user?.role === "ADMIN";
+  if (!isAdmin) {
+    return { ok: false, status: 403, detail: "Administrator privileges required." };
+  }
+  return { ok: true, sub: payload.sub };
+}
+
+export async function adjustProductStockAsync(productId: string, delta: number): Promise<any | null> {
+  await ensureStoreLoaded();
+  if (!Array.isArray(globalStore.products)) return null;
+  const idx = globalStore.products.findIndex((p) => p.id === productId);
+  if (idx === -1) return null;
+  const currentQty = Math.max(0, Number(globalStore.products[idx].quantity ?? 0));
+  const nextQty = Math.max(0, currentQty + delta);
+  globalStore.products[idx] = {
+    ...globalStore.products[idx],
+    quantity: nextQty,
+  };
+  await saveStoreAsync(globalStore);
+  return globalStore.products[idx];
 }
 
 export async function sendSmtpOtp(email: string, code: string, name?: string): Promise<boolean> {

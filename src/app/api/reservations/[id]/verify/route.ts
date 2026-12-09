@@ -30,6 +30,13 @@ export async function POST(
       );
     }
 
+    if (["COMPLETED", "CANCELLED"].includes(String(reservation.status || "").toUpperCase())) {
+      return NextResponse.json(
+        { detail: `Reservation is already ${reservation.status}.` },
+        { status: 400 }
+      );
+    }
+
     if (reservation.pickup_code.trim().toUpperCase() !== pickupCode) {
       return NextResponse.json(
         { detail: "Invalid pickup code. Please re-check the 6-digit code on the customer's phone." },
