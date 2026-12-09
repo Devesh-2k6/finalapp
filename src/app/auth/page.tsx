@@ -391,90 +391,118 @@ export default function AuthPage() {
   const handleSignupSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
-    setSubmitting(true);
     setOtpCode("");
 
-    try {
-      if (roleMode === "customer") {
-        if (!customerPassword || customerPassword.length < 6) {
-          setError("Password must be at least 6 characters long.");
-          setSubmitting(false);
-          return;
-        }
-        if (customerPassword !== customerConfirmPassword) {
-          setError("Passwords do not match. Please re-enter your password.");
-          setSubmitting(false);
-          return;
-        }
-
-        const cleanEmail = customerEmail.trim().toLowerCase();
-        try {
-          await customerSignup({
-            name: customerName.trim(),
-            email: cleanEmail,
-            password: customerPassword.trim(),
-          });
-
-          // Mandatory OTP verification transition
-          setOtpIdentifier(cleanEmail);
-          setOtpSourceTab("signup");
-          setOtpSent(true);
-          setOtpCooldown(60);
-          setOtpCode("");
-          setTab("otp");
-          setOtpStatusMsg({
-            type: "success",
-            text: `6-digit verification code sent to ${cleanEmail}. Please enter the code from your email (check Inbox or Spam) to activate your account.`,
-          });
-        } catch (apiErr: any) {
-          setError(getErrorMessage(apiErr));
-        }
-      } else {
-        // Vendor Signup
-        if (!vendorPassword || vendorPassword.length < 6) {
-          setError("Password must be at least 6 characters long.");
-          setSubmitting(false);
-          return;
-        }
-        if (vendorPassword !== vendorConfirmPassword) {
-          setError("Passwords do not match. Please re-enter your password.");
-          setSubmitting(false);
-          return;
-        }
-
-        const cleanEmail = vendorEmail.trim().toLowerCase();
-        try {
-          await vendorSignup({
-            shop_name: vendorShopName.trim(),
-            category: vendorCategory,
-            email: cleanEmail,
-            phone_number: vendorPhone.trim(),
-            upi_id: vendorUpiId.trim() || undefined,
-            password: vendorPassword.trim(),
-            photo_url: (!vendorPhotoUrl || vendorPhotoUrl.startsWith("blob:") || vendorPhotoUrl.length > 50000) ? "https://images.unsplash.com/photo-1577495508048-b635879837f1?w=800" : vendorPhotoUrl,
-            document_url: (!vendorDocUrl || vendorDocUrl.startsWith("blob:") || vendorDocUrl.length > 50000) ? "https://images.unsplash.com/photo-1586281380349-632531db7ed4?w=800" : vendorDocUrl,
-            address: vendorAddress.trim() || undefined,
-            latitude: vendorLat,
-            longitude: vendorLng,
-          });
-
-          // Mandatory OTP verification transition
-          setOtpIdentifier(cleanEmail);
-          setOtpSourceTab("signup");
-          setOtpSent(true);
-          setOtpCooldown(60);
-          setOtpCode("");
-          setTab("otp");
-          setOtpStatusMsg({
-            type: "success",
-            text: `Shop registered! 6-digit verification code sent to ${cleanEmail}. Please enter the code from your email (check Inbox or Spam) to activate your shop.`,
-          });
-        } catch (apiErr: any) {
-          setError(getErrorMessage(apiErr));
-        }
+    if (roleMode === "customer") {
+      if (!customerName.trim() || customerName.trim().length < 2) {
+        setError("Please enter your full name (at least 2 characters).");
+        return;
       }
-    } catch (err: unknown) {
-      setError(getErrorMessage(err));
+      const cleanEmail = customerEmail.trim().toLowerCase();
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(cleanEmail)) {
+        setError("Please enter a valid email address.");
+        return;
+      }
+      if (!customerPassword || customerPassword.length < 6) {
+        setError("Password must be at least 6 characters long.");
+        return;
+      }
+      if (customerPassword !== customerConfirmPassword) {
+        setError("Passwords do not match. Please re-enter your password.");
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        await customerSignup({
+          name: customerName.trim(),
+          email: cleanEmail,
+          password: customerPassword.trim(),
+        });
+
+        // Mandatory OTP verification transition
+        setOtpIdentifier(cleanEmail);
+        setOtpSourceTab("signup");
+        setOtpSent(true);
+        setOtpCooldown(60);
+        setOtpCode("");
+        setTab("otp");
+        setOtpStatusMsg({
+          type: "success",
+          text: `6-digit verification code sent to ${cleanEmail}. Please enter the code from your email (check Inbox or Spam) to activate your account.`,
+        });
+      } catch (apiErr: any) {
+        setError(getErrorMessage(apiErr));
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    // Vendor Signup explicit validation (prevents browser scroll-back on hidden/off-screen inputs)
+    if (!vendorShopName.trim() || vendorShopName.trim().length < 2) {
+      setError("Please enter your Shop / Store Name (at least 2 characters).");
+      return;
+    }
+    const cleanEmail = vendorEmail.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(cleanEmail)) {
+      setError("Please enter a valid Vendor Email Address.");
+      return;
+    }
+    if (!vendorPhone.trim() || vendorPhone.replace(/\D/g, "").length < 10) {
+      setError("Please enter a valid 10-digit Phone Number.");
+      return;
+    }
+    if (!vendorPassword || vendorPassword.length < 6) {
+      setError("Create Login Password must be at least 6 characters long.");
+      return;
+    }
+    if (vendorPassword !== vendorConfirmPassword) {
+      setError("Passwords do not match. Please re-enter Confirm Password.");
+      return;
+    }
+    if (!vendorPhotoUrl) {
+      setError("Please upload your Storefront Photo before registering.");
+      return;
+    }
+    if (!vendorDocUrl) {
+      setError("Please upload your FSSAI / Business License Document before registering.");
+      return;
+    }
+    if (!vendorAddress.trim()) {
+      setError("Please enter or pin your Store Address on the map.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await vendorSignup({
+        shop_name: vendorShopName.trim(),
+        category: vendorCategory,
+        email: cleanEmail,
+        phone_number: vendorPhone.trim(),
+        upi_id: vendorUpiId.trim() || undefined,
+        password: vendorPassword.trim(),
+        photo_url: (!vendorPhotoUrl || vendorPhotoUrl.startsWith("blob:") || vendorPhotoUrl.length > 50000) ? "https://images.unsplash.com/photo-1577495508048-b635879837f1?w=800" : vendorPhotoUrl,
+        document_url: (!vendorDocUrl || vendorDocUrl.startsWith("blob:") || vendorDocUrl.length > 50000) ? "https://images.unsplash.com/photo-1586281380349-632531db7ed4?w=800" : vendorDocUrl,
+        address: vendorAddress.trim() || undefined,
+        latitude: vendorLat,
+        longitude: vendorLng,
+      });
+
+      // Mandatory OTP verification transition
+      setOtpIdentifier(cleanEmail);
+      setOtpSourceTab("signup");
+      setOtpSent(true);
+      setOtpCooldown(60);
+      setOtpCode("");
+      setTab("otp");
+      setOtpStatusMsg({
+        type: "success",
+        text: `Shop registered! 6-digit verification code sent to ${cleanEmail}. Please enter the code from your email (check Inbox or Spam) to activate your shop.`,
+      });
+    } catch (apiErr: any) {
+      setError(getErrorMessage(apiErr));
     } finally {
       setSubmitting(false);
     }
@@ -835,9 +863,37 @@ export default function AuthPage() {
                 </div>
 
                 {error && (
-                  <p className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
-                    {error}
-                  </p>
+                  <div className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5 space-y-2">
+                    <p>{error}</p>
+                    {error.toLowerCase().includes("does not have a password set yet") && loginEmail.trim() && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOtpSourceTab("login");
+                            setLoginAuthType("otp");
+                            void handleSendOtp(loginEmail);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px] cursor-pointer transition"
+                        >
+                          Sign In via 6-Digit Email OTP
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForgotEmail(loginEmail.trim().toLowerCase());
+                            setTab("forgot_password");
+                            setForgotStep("email");
+                            setError("");
+                            setForgotStatusMsg(null);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-white border border-purple-300 text-purple-700 hover:bg-purple-50 font-bold text-[11px] cursor-pointer transition"
+                        >
+                          Set Password Now
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 <button
@@ -942,9 +998,37 @@ export default function AuthPage() {
                 )}
 
                 {error && (
-                  <p className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
-                    {error}
-                  </p>
+                  <div className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5 space-y-2">
+                    <p>{error}</p>
+                    {error.toLowerCase().includes("does not have a password set yet") && loginEmail.trim() && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOtpSourceTab("login");
+                            setLoginAuthType("otp");
+                            void handleSendOtp(loginEmail);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px] cursor-pointer transition"
+                        >
+                          Sign In via 6-Digit Email OTP
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForgotEmail(loginEmail.trim().toLowerCase());
+                            setTab("forgot_password");
+                            setForgotStep("email");
+                            setError("");
+                            setForgotStatusMsg(null);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-white border border-purple-300 text-purple-700 hover:bg-purple-50 font-bold text-[11px] cursor-pointer transition"
+                        >
+                          Set Password Now
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 <button
@@ -1085,7 +1169,7 @@ export default function AuthPage() {
         {/* TAB: SIGN UP (CUSTOMER / VENDOR) */}
         {tab === "signup" && (
           <div className="space-y-4">
-            <form onSubmit={handleSignupSubmit} autoComplete="off" className="space-y-4">
+            <form onSubmit={handleSignupSubmit} noValidate autoComplete="off" className="space-y-4">
               {roleMode === "customer" ? (
                 <>
                   <div>
@@ -1314,7 +1398,6 @@ export default function AuthPage() {
                       <input
                         type="file"
                         accept="image/*"
-                        required={!vendorPhotoUrl}
                         onChange={handlePhotoUpload}
                         className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
                       />
@@ -1347,7 +1430,6 @@ export default function AuthPage() {
                       <input
                         type="file"
                         accept="image/*,application/pdf"
-                        required={!vendorDocUrl}
                         onChange={handleDocUpload}
                         className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
                       />
@@ -1543,9 +1625,37 @@ export default function AuthPage() {
                 </div>
 
                 {error && (
-                  <p className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
-                    {error}
-                  </p>
+                  <div className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5 space-y-2">
+                    <p>{error}</p>
+                    {error.toLowerCase().includes("does not have a password set yet") && loginEmail.trim() && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOtpSourceTab("login");
+                            setLoginAuthType("otp");
+                            void handleSendOtp(loginEmail);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px] cursor-pointer transition"
+                        >
+                          Sign In via 6-Digit Email OTP
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForgotEmail(loginEmail.trim().toLowerCase());
+                            setTab("forgot_password");
+                            setForgotStep("email");
+                            setError("");
+                            setForgotStatusMsg(null);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-white border border-purple-300 text-purple-700 hover:bg-purple-50 font-bold text-[11px] cursor-pointer transition"
+                        >
+                          Set Password Now
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 <button
@@ -1581,9 +1691,37 @@ export default function AuthPage() {
                 </div>
 
                 {error && (
-                  <p className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
-                    {error}
-                  </p>
+                  <div className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5 space-y-2">
+                    <p>{error}</p>
+                    {error.toLowerCase().includes("does not have a password set yet") && loginEmail.trim() && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOtpSourceTab("login");
+                            setLoginAuthType("otp");
+                            void handleSendOtp(loginEmail);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px] cursor-pointer transition"
+                        >
+                          Sign In via 6-Digit Email OTP
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForgotEmail(loginEmail.trim().toLowerCase());
+                            setTab("forgot_password");
+                            setForgotStep("email");
+                            setError("");
+                            setForgotStatusMsg(null);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-white border border-purple-300 text-purple-700 hover:bg-purple-50 font-bold text-[11px] cursor-pointer transition"
+                        >
+                          Set Password Now
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 <button
