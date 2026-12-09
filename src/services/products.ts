@@ -73,20 +73,6 @@ export async function createProduct(product: ApiProductCreate): Promise<ApiProdu
   });
 }
 
-export type LoadDemoProductsResponse = {
-  created_count: number;
-  skipped_count: number;
-  total_shop_products: number;
-  products: ApiProduct[];
-  message: string;
-};
-
-export async function loadDemoProducts(): Promise<LoadDemoProductsResponse> {
-  return apiRequest<LoadDemoProductsResponse>("/shops/me/demo-products", {
-    method: "POST",
-  });
-}
-
 export async function uploadImage(file: File): Promise<string> {
   const formData = new FormData();
   formData.append("file", file);

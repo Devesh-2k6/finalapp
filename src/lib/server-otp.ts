@@ -618,15 +618,6 @@ export async function addProductAsync(prod: any): Promise<void> {
   await saveStoreAsync(globalStore);
 }
 
-export async function addProductsBatchAsync(prods: any[]): Promise<void> {
-  if (!prods.length) return;
-  if (!globalStore.products) globalStore.products = [];
-  for (let i = prods.length - 1; i >= 0; i--) {
-    globalStore.products.unshift(prods[i]);
-  }
-  await saveStoreAsync(globalStore);
-}
-
 export function addProduct(prod: any): void {
   if (!globalStore.products) globalStore.products = [];
   globalStore.products.unshift(prod);

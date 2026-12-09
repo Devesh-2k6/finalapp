@@ -6,8 +6,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { useMemo, useState, useEffect } from "react";
 import { formatExpiryDisplay, isExpiringWithinHours } from "@/lib/products/formatters";
 import { getMyShop, getShopAnalytics, getMlDiagnostics } from "@/services/shops";
-import { getProductForecast, updateProduct, getProductAiInsight, getShopAiInventory, loadDemoProducts } from "@/services/products";
-import { getErrorMessage } from "@/api/errors";
+import { getProductForecast, updateProduct, getProductAiInsight, getShopAiInventory } from "@/services/products";
 import { calculateAiForecast } from "@/lib/products/forecast";
 import type { ApiShopAiInventory } from "@/services/products";
 import type { ShopWithDescription } from "@/services/shops";
@@ -132,7 +131,6 @@ export default function ShopDashboardOverview() {
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [diagnosticsData, setDiagnosticsData] = useState<any | null>(null);
   const [loadingDiagnostics, setLoadingDiagnostics] = useState(false);
-  const [loadingDemoProducts, setLoadingDemoProducts] = useState(false);
 
   // Gap #12: Live Pending Actions
   const [pendingOrders, setPendingOrders] = useState<ApiOrder[]>([]);
@@ -393,27 +391,6 @@ export default function ShopDashboardOverview() {
     }
   };
 
-  const handleLoadDemoProducts = async () => {
-    if (loadingDemoProducts) return;
-    setLoadingDemoProducts(true);
-    try {
-      const res = await loadDemoProducts();
-      await refetch();
-      if (shopId) {
-        getShopAnalytics().then(setAnalytics).catch(console.error);
-        fetchAiInventory();
-      }
-      toast.success(
-        res.created_count > 0 ? "Demo Products Loaded" : "Already Up to Date",
-        res.message
-      );
-    } catch (err) {
-      toast.error("Could not load demo products", getErrorMessage(err));
-    } finally {
-      setLoadingDemoProducts(false);
-    }
-  };
-
   const stats = useMemo(() => {
     const totalProducts = analytics?.total_products ?? 0;
     const activeDeals = analytics?.active_deals ?? products.length;
@@ -600,24 +577,13 @@ export default function ShopDashboardOverview() {
           )}
 
           {isApproved ? (
-            <>
-              <button
-                type="button"
-                onClick={handleLoadDemoProducts}
-                disabled={loadingDemoProducts}
-                className="flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-xl text-sm font-bold transition cursor-pointer disabled:opacity-60"
-              >
-                {loadingDemoProducts ? <Loader2 size={16} className="animate-spin" /> : <Package size={16} />}
-                <span>{loadingDemoProducts ? "Loading..." : "Load Demo Products"}</span>
-              </button>
-              <Link
-                href="/shop/products/add"
-                className="flex items-center justify-center gap-2 px-5 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-sm font-bold transition shadow-md shadow-emerald-500/10 cursor-pointer"
-              >
-                <Plus size={18} />
-                <span>Add a Deal</span>
-              </Link>
-            </>
+            <Link
+              href="/shop/products/add"
+              className="flex items-center justify-center gap-2 px-5 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-sm font-bold transition shadow-md shadow-emerald-500/10 cursor-pointer"
+            >
+              <Plus size={18} />
+              <span>Add a Deal</span>
+            </Link>
           ) : (
             <button
               disabled
@@ -988,24 +954,11 @@ export default function ShopDashboardOverview() {
                   );
                 })}
                 {products.length === 0 && (
-                  <div className="px-6 py-8 text-center text-sm text-gray-500 space-y-3">
-                    <p>
-                      No products found.{" "}
-                      <Link href="/shop/products/add" className="text-emerald-600 font-semibold">
-                        Add a deal
-                      </Link>
-                    </p>
-                    {isApproved && (
-                      <button
-                        type="button"
-                        onClick={handleLoadDemoProducts}
-                        disabled={loadingDemoProducts}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-bold transition cursor-pointer disabled:opacity-60"
-                      >
-                        {loadingDemoProducts ? <Loader2 size={14} className="animate-spin" /> : <Package size={14} />}
-                        <span>{loadingDemoProducts ? "Loading Demo Products..." : "Load Demo Products"}</span>
-                      </button>
-                    )}
+                  <div className="px-6 py-8 text-center text-sm text-gray-500">
+                    No products found.{" "}
+                    <Link href="/shop/products/add" className="text-emerald-600 font-semibold">
+                      Add a deal
+                    </Link>
                   </div>
                 )}
               </div>
