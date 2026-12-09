@@ -663,9 +663,20 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50/60 via-[#F8FAFC] to-purple-50/40 dark:from-gray-950 dark:via-gray-900 dark:to-purple-950/40 flex flex-col items-center justify-center px-4 py-12 relative overflow-hidden transition-colors">
+    <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center px-4 py-12 relative overflow-hidden transition-colors">
+      {/* Full-Bleed Supermarket Background */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
+        style={{ backgroundImage: "url('/images/auth_bg.jpg')" }}
+      />
+      {/* Subtle Gradient Overlay for Contrast & Polish */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 bg-gradient-to-br from-slate-950/60 via-purple-950/40 to-slate-950/70 backdrop-blur-[1.5px]"
+      />
       {/* Brand Header */}
-      <div className="w-full max-w-md bg-white/95 dark:bg-gray-900/90 backdrop-blur-2xl rounded-3xl border border-purple-100/70 dark:border-gray-800 shadow-2xl p-6 sm:p-8 space-y-6 relative z-10">
+      <div className="w-full max-w-md bg-white/95 dark:bg-gray-900/95 backdrop-blur-2xl rounded-3xl border border-white/40 dark:border-gray-800 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.5)] p-6 sm:p-8 space-y-6 relative z-10">
         {isRoleMismatchSession && user && (
           <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl p-3 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
             <span>
