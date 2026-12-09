@@ -821,8 +821,13 @@ export async function adjustProductStockAsync(productId: string, delta: number):
 export async function sendSmtpOtp(email: string, code: string, name?: string): Promise<boolean> {
   const host = process.env.SMTP_HOST || "smtp.gmail.com";
   const port = parseInt(process.env.SMTP_PORT || "587", 10);
-  const user = process.env.SMTP_USER || process.env.SMTP_USERNAME || "devpant2006@gmail.com";
-  const pass = process.env.SMTP_PASSWORD || "emetdeljxehsoyau";
+  const user = process.env.SMTP_USER || process.env.SMTP_USERNAME || "";
+  const pass = process.env.SMTP_PASSWORD || "";
+
+  if (!user || !pass) {
+    console.error("[SMTP ERROR] Missing SMTP_USER or SMTP_PASSWORD environment variables.");
+    throw new Error("Email verification service is not configured on the server. Please set SMTP_USER and SMTP_PASSWORD.");
+  }
 
   console.log(`[SMTP DISPATCH] Sending 6-digit OTP to ${email} via ${host}:${port}`);
 
@@ -877,7 +882,10 @@ export async function sendSmtpOtp(email: string, code: string, name?: string): P
     return true;
   } catch (err: any) {
     console.error(`[SMTP ERROR] Could not deliver to ${email}:`, err.message);
-    throw new Error(`Failed to deliver OTP email via SMTP: ${err.message}`);
+    if (String(err.message || "").includes("535") || String(err.message || "").includes("BadCredentials")) {
+      throw new Error("Email delivery failed: SMTP authentication rejected by mail provider. Please update SMTP_PASSWORD.");
+    }
+    throw new Error(`Failed to deliver OTP email: ${err.message}`);
   }
 }
 
