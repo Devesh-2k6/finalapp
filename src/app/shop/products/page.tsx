@@ -5,7 +5,8 @@ import { Search, Filter, CheckCircle2, XCircle, Loader2, Clock, Trash2, Package,
 import Link from "next/link";
 import { useProducts } from "@/hooks/useProducts";
 import { formatExpiryDisplay } from "@/lib/products/formatters";
-import { deleteProduct, updateProduct, getProductAiInsight } from "@/services/products";
+import { deleteProduct, updateProduct, getProductAiInsight, loadDemoProducts } from "@/services/products";
+import { getErrorMessage } from "@/api/errors";
 import { getMyShop, type ShopWithDescription } from "@/services/shops";
 import { AlertTriangle } from "lucide-react";
 import { useToast, ConfirmModal } from "@/components/ui/Toast";
@@ -31,6 +32,7 @@ export default function ProductList() {
   const [selectedProductForForecast, setSelectedProductForForecast] = useState<any | null>(null);
   const [forecastData, setForecastData] = useState<any | null>(null);
   const [loadingForecast, setLoadingForecast] = useState(false);
+  const [loadingDemoProducts, setLoadingDemoProducts] = useState(false);
 
   const showConfirm = (title: string, message: string, action: () => Promise<void>, danger = false) => {
     setConfirmOpts({ title, message, danger });
@@ -50,6 +52,23 @@ export default function ProductList() {
       setSelectedProductForForecast(null);
     } finally {
       setLoadingForecast(false);
+    }
+  };
+
+  const handleLoadDemoProducts = async () => {
+    if (loadingDemoProducts) return;
+    setLoadingDemoProducts(true);
+    try {
+      const res = await loadDemoProducts();
+      await refetch();
+      toast.success(
+        res.created_count > 0 ? "Demo Products Loaded" : "Already Up to Date",
+        res.message
+      );
+    } catch (err) {
+      toast.error("Could not load demo products", getErrorMessage(err));
+    } finally {
+      setLoadingDemoProducts(false);
     }
   };
 
@@ -258,6 +277,16 @@ export default function ProductList() {
                 </div>
               )}
             </div>
+            <button
+              type="button"
+              onClick={handleLoadDemoProducts}
+              disabled={loadingDemoProducts || (shop !== null && shop.approval_status !== "APPROVED")}
+              title={shop && shop.approval_status !== "APPROVED" ? "Available once your shop is approved by an administrator." : "Load realistic demo products for your store"}
+              className="flex items-center gap-2 px-4 py-2 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-xl font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition whitespace-nowrap disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+            >
+              {loadingDemoProducts ? <Loader2 size={16} className="animate-spin" /> : <Package size={16} />}
+              <span>{loadingDemoProducts ? "Loading..." : "Load Demo Products"}</span>
+            </button>
             <Link
               href="/shop/products/add"
               className="flex items-center gap-2 px-4 py-2 bg-emerald-500 text-white rounded-xl font-semibold hover:bg-emerald-600 transition whitespace-nowrap"
@@ -426,9 +455,20 @@ export default function ProductList() {
               </table>
             )}
             {status !== "loading" && filteredProducts.length === 0 && (
-              <div className="py-12 text-center text-gray-500 dark:text-gray-400">
+              <div className="py-12 text-center text-gray-500 dark:text-gray-400 space-y-3">
                 <Package size={48} className="mx-auto text-gray-300 dark:text-gray-600 mb-3" />
                 <p>No products found in this section.</p>
+                {activeTab === "active" && (!shop || shop.approval_status === "APPROVED") && (
+                  <button
+                    type="button"
+                    onClick={handleLoadDemoProducts}
+                    disabled={loadingDemoProducts}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-xl text-sm font-bold transition cursor-pointer disabled:opacity-60"
+                  >
+                    {loadingDemoProducts ? <Loader2 size={16} className="animate-spin" /> : <Package size={16} />}
+                    <span>{loadingDemoProducts ? "Loading Demo Products..." : "Load Demo Products"}</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
