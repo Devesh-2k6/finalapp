@@ -32,6 +32,8 @@ import { getMyShop, type ShopWithDescription } from "@/services/shops";
 import type { ApiProductCreate, ProductCategory } from "@/types/product";
 import { useToast } from "@/components/ui/Toast";
 import { validateProductDates } from "@/lib/products/date-validator";
+import { calculateDynamicPriceBreakdown } from "@/lib/products/dynamic-price";
+import { DynamicPriceFormulaCard } from "@/components/products/DynamicPriceFormulaCard";
 
 const CATEGORIES: ProductCategory[] = ["BAKERY", "DAIRY", "PRODUCE", "MEAT", "PANTRY", "PREPARED_FOOD", "OTHER"];
 
@@ -605,45 +607,29 @@ export default function AddProductPage() {
     const mrp = parseFloat(originalPrice);
     if (isNaN(mrp) || mrp <= 0 || !expiryDate) return null;
     if (!dateCheck.isValid) return null;
-    
+
     try {
       const expDate = new Date(expiryDate);
       expDate.setHours(23, 59, 59, 999);
-      const today = new Date();
-      const diffMs = expDate.getTime() - today.getTime();
-      const hoursLeft = Math.max(0, diffMs / (1000 * 60 * 60));
-      const daysLeft = dateCheck.daysLeft;
-      
-      const floorInput = parseFloat(autoDiscountMinPrice);
-      // Floor price: if user provided a valid floor <= mrp, use it; otherwise default to 70% of MRP
-      const minFloor = !isNaN(floorInput) && floorInput > 0 ? Math.min(mrp, floorInput) : Math.round(mrp * 0.7 * 100) / 100;
-      const headroom = mrp - minFloor;
-      
-      // 1. Time Factor (concave decay over active 7-day / 168-hr window)
-      const maxWindowHours = 168.0;
-      const normalizedTime = Math.min(1.0, Math.max(0.0, hoursLeft / maxWindowHours));
-      const timeFactor = 1.0 - Math.pow(normalizedTime, 0.65);
-      
-      // 2. Quantity / Stock Velocity Factor
-      const qtyNum = Math.max(1, parseInt(quantity, 10) || 1);
-      const qtyFactor = Math.min(1.20, Math.max(0.85, 0.85 + 0.05 * Math.log(qtyNum + 1)));
-      
-      // Combined clearance progress (0.0 to 1.0)
-      const clearanceProgress = Math.min(1.0, Math.max(0.0, timeFactor * qtyFactor));
-      const calculatedDealPrice = mrp - (headroom * clearanceProgress);
-      const currentDealPrice = Math.max(minFloor, Math.min(mrp, calculatedDealPrice));
-      const discountPercent = Math.round(((mrp - currentDealPrice) / mrp) * 100);
-      
+      const breakdown = calculateDynamicPriceBreakdown({
+        originalPrice: mrp,
+        floorPrice: parseFloat(autoDiscountMinPrice),
+        quantity: parseInt(quantity, 10) || 1,
+        expiryDate: expDate.toISOString(),
+      });
+      if (!breakdown) return null;
+
       return {
-        mrp,
-        minFloor,
-        price: parseFloat(currentDealPrice.toFixed(2)),
-        percent: discountPercent,
-        daysLeft,
+        mrp: breakdown.mrp,
+        minFloor: breakdown.minFloor,
+        price: breakdown.currentPrice,
+        percent: breakdown.discountPercent,
+        daysLeft: dateCheck.daysLeft,
         label: dateCheck.label,
-        hoursLeft: Math.round(hoursLeft),
-        qtyNum,
-        headroom,
+        hoursLeft: Math.round(breakdown.hoursLeft),
+        qtyNum: breakdown.qty,
+        headroom: breakdown.headroom,
+        breakdown,
       };
     } catch {
       return null;
@@ -1090,6 +1076,9 @@ export default function AddProductPage() {
                       </div>
                     </div>
                   </div>
+
+                  {/* Live Formula Breakdown */}
+                  <DynamicPriceFormulaCard breakdown={preview.breakdown} />
                 </motion.div>
               )}
             </AnimatePresence>

@@ -8,6 +8,8 @@ import { formatExpiryDisplay, isExpiringWithinHours } from "@/lib/products/forma
 import { getMyShop, getShopAnalytics, getMlDiagnostics } from "@/services/shops";
 import { getProductForecast, updateProduct, getProductAiInsight, getShopAiInventory } from "@/services/products";
 import { calculateAiForecast } from "@/lib/products/forecast";
+import { calculateDynamicPriceBreakdown } from "@/lib/products/dynamic-price";
+import { DynamicPriceFormulaCard } from "@/components/products/DynamicPriceFormulaCard";
 import type { ApiShopAiInventory } from "@/services/products";
 import type { ShopWithDescription } from "@/services/shops";
 import type { ApiAnalytics, ApiOrder, ApiReservation, OrderStatus } from "@/types/product";
@@ -1596,6 +1598,19 @@ export default function ShopDashboardOverview() {
                       <div className="bg-emerald-50/40 dark:bg-emerald-950/10 p-4 rounded-2xl border border-emerald-100/30 dark:border-emerald-900/15 text-xs text-emerald-800 dark:text-emerald-300 leading-relaxed font-semibold">
                         {forecast.pricing_explanation}
                       </div>
+
+                      {(() => {
+                        const formulaBreakdown = calculateDynamicPriceBreakdown({
+                          originalPrice: product.original_price,
+                          floorPrice: product.auto_discount_min_price ?? product.discount_price,
+                          quantity: product.quantity,
+                          expiryDate: product.expiry_date,
+                          nowMs,
+                        });
+                        return formulaBreakdown ? (
+                          <DynamicPriceFormulaCard breakdown={formulaBreakdown} />
+                        ) : null;
+                      })()}
 
                       <div className="pt-1">
                         <button

@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 import { clearAuthToken, getAuthToken, setAuthToken } from "@/lib/auth-storage";
+import { clearAllStoredSavedProducts } from "@/lib/favorites";
 import { getMe, type AuthUser } from "@/services/auth";
 
 export type Role = "customer" | "shop_owner";
@@ -73,12 +74,17 @@ export function AuthenticationProvider({ children }: { children: React.ReactNode
 
   const loginUser = useCallback((authUser: AuthUser, token: string) => {
     setAuthToken(token);
-    setUser(authUser);
     if (typeof window !== "undefined") {
       try {
+        const rawPrev = localStorage.getItem(CACHED_USER_KEY);
+        const parsedPrev = rawPrev ? JSON.parse(rawPrev) : null;
+        if (!parsedPrev?.id || parsedPrev.id !== authUser.id) {
+          clearAllStoredSavedProducts();
+        }
         localStorage.setItem(CACHED_USER_KEY, JSON.stringify(authUser));
       } catch {}
     }
+    setUser(authUser);
   }, []);
 
   const updateUser = useCallback((updated: Partial<AuthUser>) => {
@@ -96,6 +102,7 @@ export function AuthenticationProvider({ children }: { children: React.ReactNode
 
   const logout = useCallback(() => {
     clearAuthToken();
+    clearAllStoredSavedProducts();
     setUser(null);
     if (typeof window !== "undefined") {
       try {

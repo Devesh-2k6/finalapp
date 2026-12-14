@@ -26,6 +26,8 @@ import React from "react";
 import type { FreshnessInfo, UrgencyBadgeInfo } from "@/lib/products/formatters";
 import { getSafeImageUrl } from "@/lib/images";
 import { calculateAiForecast } from "@/lib/products/forecast";
+import { calculateDynamicPriceBreakdown } from "@/lib/products/dynamic-price";
+import { DynamicPriceFormulaCard } from "@/components/products/DynamicPriceFormulaCard";
 
 export type DealProductCardProps = {
   index: number;
@@ -35,6 +37,7 @@ export type DealProductCardProps = {
   originalPrice: number;
   discountPrice: number;
   currentPrice: number;
+  minFloorPrice?: number | null;
   isDynamicPricing: boolean;
   isSurpriseBag: boolean;
   discountPercent: number;
@@ -71,7 +74,9 @@ export const DealProductCard = React.memo(function DealProductCardBase({
   name,
   imageUrl,
   originalPrice,
+  discountPrice,
   currentPrice,
+  minFloorPrice,
   isDynamicPricing,
   isSurpriseBag,
   discountPercent,
@@ -108,6 +113,15 @@ export const DealProductCard = React.memo(function DealProductCardBase({
   const forecast = React.useMemo(() => {
     return calculateAiForecast(originalPrice, currentPrice, quantity, expiryDate);
   }, [originalPrice, currentPrice, quantity, expiryDate]);
+
+  const formulaBreakdown = React.useMemo(() => {
+    return calculateDynamicPriceBreakdown({
+      originalPrice,
+      floorPrice: minFloorPrice ?? discountPrice,
+      quantity,
+      expiryDate,
+    });
+  }, [originalPrice, minFloorPrice, discountPrice, quantity, expiryDate]);
 
   React.useEffect(() => {
     setImgSrc(getSafeImageUrl(imageUrl, name, category));
@@ -230,6 +244,7 @@ export const DealProductCard = React.memo(function DealProductCardBase({
               <p className="text-[10px] text-zinc-500 leading-tight">
                 Floor: ₹{forecast.optimalPrice} • Save ₹{(Math.max(0, (Number(originalPrice) || 0) - (Number(currentPrice) || 0))).toFixed(0)} before expiry!
               </p>
+              {formulaBreakdown && <DynamicPriceFormulaCard breakdown={formulaBreakdown} compact />}
             </motion.div>
           )}
         </AnimatePresence>
@@ -284,6 +299,8 @@ export const DealProductCard = React.memo(function DealProductCardBase({
   return (
     prev.id === next.id &&
     prev.currentPrice === next.currentPrice &&
+    prev.minFloorPrice === next.minFloorPrice &&
+    prev.expiryDate === next.expiryDate &&
     prev.quantity === next.quantity &&
     prev.isFavorite === next.isFavorite &&
     prev.isFollowing === next.isFollowing &&

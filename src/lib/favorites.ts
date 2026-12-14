@@ -102,21 +102,16 @@ export function clearAllStoredSavedProducts(): void {
 }
 
 /**
- * Synchronize products returned from the backend favorites API
+ * Synchronize products returned from the backend favorites API.
+ * Uses the authenticated backend list as the source of truth so stale
+ * favorites from a previous user on the same browser are never kept.
  */
 export function syncSavedProductsWithFavorites(favorites: ApiFavorite[]): ApiProduct[] {
   if (typeof window === "undefined" || !Array.isArray(favorites)) return [];
   try {
-    const existingProducts = getStoredSavedProducts();
     const map = new Map<string, ApiProduct>();
-
-    // Seed existing
-    existingProducts.forEach((p) => {
-      if (p?.id) map.set(p.id, p);
-    });
-
-    // Merge API favorites
     const apiIds: string[] = [];
+
     favorites.forEach((fav) => {
       if (fav.product_id) {
         apiIds.push(fav.product_id);
@@ -126,16 +121,16 @@ export function syncSavedProductsWithFavorites(favorites: ApiFavorite[]): ApiPro
       }
     });
 
-    const combinedIds = Array.from(new Set([...getStoredFavoriteIds(), ...apiIds]));
-    localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(combinedIds));
+    const syncedIds = Array.from(new Set(apiIds));
+    localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(syncedIds));
 
-    const combinedProducts = Array.from(map.values()).filter((p) =>
-      combinedIds.includes(p.id)
+    const syncedProducts = Array.from(map.values()).filter((p) =>
+      syncedIds.includes(p.id)
     );
-    localStorage.setItem(SAVED_PRODUCTS_STORAGE_KEY, JSON.stringify(combinedProducts));
+    localStorage.setItem(SAVED_PRODUCTS_STORAGE_KEY, JSON.stringify(syncedProducts));
 
-    notifyFavoritesChanged(combinedIds);
-    return combinedProducts;
+    notifyFavoritesChanged(syncedIds);
+    return syncedProducts;
   } catch {
     return [];
   }

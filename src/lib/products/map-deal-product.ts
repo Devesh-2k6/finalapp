@@ -70,6 +70,7 @@ export function buildDealProductCardProps(
     originalPrice: product.original_price,
     discountPrice: product.discount_price,
     currentPrice: actualPrice,
+    minFloorPrice: product.auto_discount_min_price,
     isDynamicPricing: product.auto_discount_enabled && actualPrice < product.discount_price,
     isSurpriseBag: product.is_surprise_bag,
     discountPercent,

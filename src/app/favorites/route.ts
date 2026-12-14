@@ -18,14 +18,16 @@ export async function GET(req: Request) {
     const token = authHeader.replace(/^Bearer\s+/i, "").trim();
 
     const store = await ensureStoreLoaded();
-    let userId = "guest_user";
-    if (token) {
-      const payload = verifyToken(token);
-      if (payload?.sub) userId = payload.sub;
+    if (!token) {
+      return NextResponse.json([]);
+    }
+    const payload = verifyToken(token);
+    if (!payload?.sub) {
+      return NextResponse.json([]);
     }
 
     const userFavs = (store.favorites || []).filter(
-      (f: any) => f.user_id === userId || userId === "guest_user"
+      (f: any) => f.user_id === payload.sub
     );
 
     return NextResponse.json(userFavs);
