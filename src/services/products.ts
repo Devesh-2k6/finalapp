@@ -164,9 +164,11 @@ export type ApiShopAiInventory = {
     High: number;
   };
   total_recovered_revenue: number;
+  total_money_saved?: number;
   co2_saved_kg: number;
   water_saved_liters: number;
   items_rescued: number;
+  orders_completed?: number;
   predicted_sellout_within_24h: number;
 };
 

@@ -1032,7 +1032,7 @@ export default function ShopDashboardOverview() {
                       {loadingAiInventory ? (
                         <span className="h-6 w-12 bg-gray-200 dark:bg-gray-700 rounded animate-pulse inline-block" />
                       ) : (
-                        <AnimatedCounter value={aiInventory?.average_rescue_probability ?? 100.0} suffix="%" />
+                        <AnimatedCounter value={aiInventory?.average_rescue_probability ?? 0} suffix="%" />
                       )}
                     </p>
                   </div>
@@ -1082,7 +1082,7 @@ export default function ShopDashboardOverview() {
                       {loadingAiInventory ? (
                         <span className="h-6 w-12 bg-gray-200 dark:bg-gray-700 rounded animate-pulse inline-block" />
                       ) : (
-                        <AnimatedCounter value={analytics?.orders_received ?? 0} />
+                        <AnimatedCounter value={aiInventory?.orders_completed ?? analytics?.orders_completed ?? analytics?.orders_received ?? 0} />
                       )}
                     </p>
                   </div>
@@ -1132,7 +1132,7 @@ export default function ShopDashboardOverview() {
                       {loadingAiInventory ? (
                         <span className="h-6 w-12 bg-gray-200 dark:bg-gray-700 rounded animate-pulse inline-block" />
                       ) : (
-                        <AnimatedCounter value={analytics?.total_items_saved ?? 0} suffix=" items" />
+                        <AnimatedCounter value={aiInventory?.items_rescued ?? analytics?.total_items_saved ?? 0} suffix=" items" />
                       )}
                     </p>
                   </div>
@@ -1164,7 +1164,7 @@ export default function ShopDashboardOverview() {
                   </div>
                   <span className="text-xl font-black text-gray-900 dark:text-white block">
                     {loadingAiInventory ? "..." : (
-                      <AnimatedCounter value={Math.round((aiInventory?.total_recovered_revenue ?? 0) * 1.35)} prefix="₹" />
+                      <AnimatedCounter value={aiInventory?.total_money_saved ?? Math.round((aiInventory?.total_recovered_revenue ?? 0) * 1.35)} prefix="₹" />
                     )}
                   </span>
                   <span className="text-[9px] text-gray-400 font-semibold block mt-1">By customer markdowns</span>
@@ -1177,7 +1177,7 @@ export default function ShopDashboardOverview() {
                   </div>
                   <span className="text-xl font-black text-gray-900 dark:text-white block">
                     {loadingAiInventory ? "..." : (
-                      <AnimatedCounter value={analytics?.total_items_saved ?? 0} suffix=" items" />
+                      <AnimatedCounter value={aiInventory?.items_rescued ?? analytics?.total_items_saved ?? 0} suffix=" items" />
                     )}
                   </span>
                   <span className="text-[9px] text-gray-400 font-semibold block mt-1">Cleared from landfill</span>
@@ -1190,7 +1190,7 @@ export default function ShopDashboardOverview() {
                   </div>
                   <span className="text-xl font-black text-gray-900 dark:text-white block">
                     {loadingAiInventory ? "..." : (
-                      <AnimatedCounter value={Math.round((analytics?.total_items_saved ?? 0) * 0.45)} suffix=" kg" />
+                      <AnimatedCounter value={Math.round((aiInventory?.items_rescued ?? analytics?.total_items_saved ?? 0) * 0.45)} suffix=" kg" />
                     )}
                   </span>
                   <span className="text-[9px] text-gray-400 font-semibold block mt-1">Estimated biomass saved</span>

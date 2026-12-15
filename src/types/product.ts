@@ -128,6 +128,7 @@ export type ApiAnalytics = {
   total_products?: number;
   active_deals?: number;
   orders_received?: number;
+  orders_completed?: number;
   revenue_summary?: number;
 };
 
