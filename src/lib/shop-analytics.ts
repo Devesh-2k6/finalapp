@@ -8,7 +8,9 @@ import {
 import { calculateAiForecast } from "@/lib/products/forecast";
 
 const COMPLETED_ORDER_STATUSES = new Set(["DELIVERED", "COMPLETED"]);
+const CANCELLED_ORDER_STATUSES = new Set(["CANCELLED", "REJECTED"]);
 const COMPLETED_RESERVATION_STATUSES = new Set(["COMPLETED"]);
+const CANCELLED_RESERVATION_STATUSES = new Set(["CANCELLED", "EXPIRED"]);
 
 function matchesShop(item: any, shopId: string): boolean {
   return item?.shop_id === shopId || item?.product?.shop?.id === shopId;
@@ -122,12 +124,16 @@ export function computeShopAnalytics(store: StoreData, shop: StoredShop) {
     COMPLETED_RESERVATION_STATUSES.has(String(r?.status || "").toUpperCase())
   );
 
-  const pendingOrdersCount = shopOrders.filter(
-    (o) => String(o?.status || "").toUpperCase() === "PENDING"
-  ).length;
-  const pendingReservationsCount = shopReservations.filter(
-    (r) => String(r?.status || "").toUpperCase() === "PENDING"
-  ).length;
+  const pendingOrdersCount = shopOrders.filter((o) => {
+    const status = String(o?.status || "PENDING").toUpperCase();
+    return !COMPLETED_ORDER_STATUSES.has(status) && !CANCELLED_ORDER_STATUSES.has(status);
+  }).length;
+  const pendingReservationsCount = shopReservations.filter((r) => {
+    const status = String(r?.status || "PENDING").toUpperCase();
+    return (
+      !COMPLETED_RESERVATION_STATUSES.has(status) && !CANCELLED_RESERVATION_STATUSES.has(status)
+    );
+  }).length;
 
   const completedOrdersRevenue = completedOrders.reduce(
     (sum, o) => sum + getItemTotalPrice(o),

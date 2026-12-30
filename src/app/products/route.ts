@@ -19,6 +19,13 @@ export async function GET(req: Request) {
     const shopId = searchParams.get("shop_id");
     const category = searchParams.get("category");
     const q = searchParams.get("q")?.toLowerCase();
+    const limitRaw = searchParams.get("limit");
+    const limit = limitRaw ? Number(limitRaw) : NaN;
+
+    // Prevent returning other vendors' public products while a vendor dashboard is still resolving its own shopId
+    if (shopId === "pending_shop_load") {
+      return NextResponse.json([]);
+    }
 
     const products = await getAllProductsAsync();
     const shops = await getAllShopsAsync();
@@ -29,7 +36,7 @@ export async function GET(req: Request) {
       return normalizeProduct(p, s);
     });
 
-    if (shopId && shopId !== "pending_shop_load") {
+    if (shopId) {
       normalized = normalized.filter((p) => p.shop_id === shopId || p.shop?.id === shopId);
     } else {
       // Public feed: show only active, in-stock, non-expired deals from approved active stores
@@ -42,11 +49,15 @@ export async function GET(req: Request) {
         return true;
       });
     }
-    if (category && category !== "ALL") {
-      normalized = normalized.filter((p) => p.category === category);
+    if (category && category.toUpperCase() !== "ALL") {
+      const targetCat = category.trim().toUpperCase();
+      normalized = normalized.filter((p) => String(p.category || "").toUpperCase() === targetCat);
     }
     if (q) {
       normalized = normalized.filter((p) => p.name.toLowerCase().includes(q));
+    }
+    if (!isNaN(limit) && limit > 0) {
+      normalized = normalized.slice(0, Math.floor(limit));
     }
 
     return NextResponse.json(normalized);
